@@ -7,12 +7,12 @@ const args = process.argv.slice(2);
 
 function showHelp() {
   console.log(`
-  @jesusamador/ai-skills-cli
+  @jesusamador/skills-ai
 
   Usage:
-    npx @jesusamador/ai-skills-cli --list
-    npx @jesusamador/ai-skills-cli --skill <name> [name...]
-    npx @jesusamador/ai-skills-cli --agent <name> [name...]
+    npx @jesusamador/skills-ai --list
+    npx @jesusamador/skills-ai --skill <name> [name...]
+    npx @jesusamador/skills-ai --agent <name> [name...]
 
   Options:
     --list              List available skills and agents
@@ -22,11 +22,11 @@ function showHelp() {
     --help              Show this help
 
   Examples:
-    npx @jesusamador/ai-skills-cli --list
-    npx @jesusamador/ai-skills-cli --skill nestjs-clean-architecture
-    npx @jesusamador/ai-skills-cli --skill nestjs-clean-architecture nestjs-testing-patterns
-    npx @jesusamador/ai-skills-cli --agent tech-lead-architect
-    npx @jesusamador/ai-skills-cli --skill nestjs-clean-architecture --dest .cursor
+    npx @jesusamador/skills-ai --list
+    npx @jesusamador/skills-ai --skill nestjs-clean-architecture
+    npx @jesusamador/skills-ai --skill nestjs-clean-architecture nestjs-testing-patterns
+    npx @jesusamador/skills-ai --agent tech-lead-architect
+    npx @jesusamador/skills-ai --skill nestjs-clean-architecture --dest .cursor
 `);
 }
 

@@ -1,5 +1,5 @@
 {
-  "name": "@jesusamador/ai-skills-cli",
+  "name": "@jesusamador/skills-ai",
   "version": "2.0.0",
   "description": "CLI to install AI coding skills and agents into your projects",
   "type": "module",

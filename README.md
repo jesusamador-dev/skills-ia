@@ -1,11 +1,11 @@
-[![npm version](https://img.shields.io/npm/v/@jesusamador/ai-skills-cli.svg)](https://www.npmjs.com/package/@jesusamador/ai-skills-cli)
-[![npm downloads](https://img.shields.io/npm/dt/@jesusamador/ai-skills-cli.svg)](https://www.npmjs.com/package/@jesusamador/ai-skills-cli)
+[![npm version](https://img.shields.io/npm/v/@jesusamador/skills-ai.svg)](https://www.npmjs.com/package/@jesusamador/skills-ai)
+[![npm downloads](https://img.shields.io/npm/dt/@jesusamador/skills-ai.svg)](https://www.npmjs.com/package/@jesusamador/skills-ai)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://gitlab.com/jesusamador/skills-ia/-/merge_requests)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.0.0-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](https://www.npmjs.com/package/@jesusamador/ai-skills-cli)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](https://www.npmjs.com/package/@jesusamador/skills-ai)
 
-# @jesusamador/ai-skills-cli
+# @jesusamador/skills-ai
 
 **Skills y agentes de IA listos para usar en tus proyectos.** Una coleccion curada de skills y agentes especializados para potenciar tu flujo de desarrollo con asistentes de IA.
 
@@ -13,19 +13,19 @@
 
 ```bash
 # Listar skills y agentes disponibles
-npx @jesusamador/ai-skills-cli@latest --list
+npx @jesusamador/skills-ai@latest --list
 
 # Instalar un skill
-npx @jesusamador/ai-skills-cli@latest --skill nestjs-clean-architecture
+npx @jesusamador/skills-ai@latest --skill nestjs-clean-architecture
 
 # Instalar un agente
-npx @jesusamador/ai-skills-cli@latest --agent tech-lead-architect
+npx @jesusamador/skills-ai@latest --agent tech-lead-architect
 
 # Instalar varios a la vez
-npx @jesusamador/ai-skills-cli@latest --skill nestjs-clean-architecture nestjs-testing-patterns gof-design-patterns
+npx @jesusamador/skills-ai@latest --skill nestjs-clean-architecture nestjs-testing-patterns gof-design-patterns
 
 # Destino personalizado (default: .claude/)
-npx @jesusamador/ai-skills-cli@latest --skill nestjs-clean-architecture --dest .cursor
+npx @jesusamador/skills-ai@latest --skill nestjs-clean-architecture --dest .cursor
 ```
 
 ## Que incluye
