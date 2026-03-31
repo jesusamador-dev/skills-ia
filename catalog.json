@@ -1,0 +1,71 @@
+{
+  "skills": [
+    {
+      "name": "nestjs-clean-architecture",
+      "description": "Clean Architecture 4 capas, DDD, CQRS, Ports & Adapters, modulos NestJS y DI wiring",
+      "references": 5
+    },
+    {
+      "name": "nestjs-testing-patterns",
+      "description": "Unit tests con Jest, mocks de puertos DI, tests de entidades/VOs, BDD con Cucumber",
+      "references": 3
+    },
+    {
+      "name": "nestjs-troubleshooting",
+      "description": "Debugging y troubleshooting: Prisma queries, DI errors, SOAP/PAC, migration conflicts",
+      "references": 3
+    },
+    {
+      "name": "code-review-checklists",
+      "description": "Code review: Clean Architecture, DDD, performance, seguridad multi-tenant",
+      "references": 3
+    },
+    {
+      "name": "gof-design-patterns",
+      "description": "22 patrones GoF (creacionales, estructurales, comportamiento) con guia de seleccion",
+      "references": 3
+    },
+    {
+      "name": "event-driven-patterns",
+      "description": "Domain events, Transactional Outbox, workers con cron, SQS consumers, retry",
+      "references": 2
+    },
+    {
+      "name": "aws-integration-patterns",
+      "description": "Integracion con AWS (S3, SQS, Secrets Manager, Cognito) via ports & adapters",
+      "references": 2
+    },
+    {
+      "name": "prisma-database-patterns",
+      "description": "Schema design, migraciones, query optimization, soft deletes, multi-tenancy",
+      "references": 2
+    },
+    {
+      "name": "docker-ci-infrastructure",
+      "description": "Docker Compose, CI/CD pipeline, health checks, env config, deployment",
+      "references": 2
+    }
+  ],
+  "agents": [
+    {
+      "name": "tech-lead-architect",
+      "file": "tech-lead-architect.md",
+      "description": "Staff-level architect: modules, entities, VOs, commands, queries, endpoints, DI wiring"
+    },
+    {
+      "name": "senior-test-engineer",
+      "file": "senior-test-engineer.md",
+      "description": "Test engineer: Jest unit tests, BDD/Cucumber, mocks, test builders"
+    },
+    {
+      "name": "senior-code-reviewer",
+      "file": "senior-code-reviewer.md",
+      "description": "Code reviewer: architecture violations, DDD compliance, performance, security"
+    },
+    {
+      "name": "senior-refactoring-engineer",
+      "file": "senior-refactoring-engineer.md",
+      "description": "Refactoring engineer: schema migrations, VO extraction, pattern modernization"
+    }
+  ]
+}

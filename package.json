@@ -1,0 +1,26 @@
+{
+  "name": "@jesusamador/ai-skills-cli",
+  "version": "2.0.0",
+  "description": "CLI to install AI coding skills and agents into your projects",
+  "type": "module",
+  "bin": {
+    "ai-skills": "./bin/cli.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "skills/",
+    "agents/",
+    "catalog.json"
+  ],
+  "keywords": ["ai", "skills", "agents", "cli", "coding-assistant"],
+  "author": "Jesus Amador",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.com/jesusamador/skills-ia.git"
+  }
+}
