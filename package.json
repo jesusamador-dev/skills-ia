@@ -7,6 +7,7 @@
     "skills-ai": "bin/cli.mjs"
   },
   "files": [
+    "README.md",
     "bin/",
     "src/",
     "skills/",
@@ -18,7 +19,11 @@
     "skills",
     "agents",
     "cli",
-    "coding-assistant"
+    "coding-assistant",
+    "nestjs",
+    "nextjs",
+    "react",
+    "claude-code"
   ],
   "author": "Jesus Amador",
   "license": "MIT",
@@ -27,6 +32,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/jesusamador/skills-ia.git"
+    "url": "git+https://github.com/jesusamador-dev/skills-ia.git"
   }
 }
