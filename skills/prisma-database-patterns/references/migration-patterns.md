@@ -1,94 +1,21 @@
-# Migration Patterns
+# Migraciones seguras
 
-Patrones de migraciones Prisma para proyectos NestJS.
+Lee `prisma.config.ts`, el schema del BC y sus relaciones/constraints afectadas. Sigue los tipos, mapeos y estrategia de identidad de ese contexto: existen modelos globales y modelos sin soft delete; no agregues tenant/timestamps/UUID solo por plantilla.
 
-## Migration Safety Rules
+## Preparación y revisión
 
-1. **SIEMPRE** `task schema:focus -- <module>` antes de tocar schema
-2. Nombres descriptivos: `add-confirmation-to-invoice`, `create-payments-table`
-3. Nuevos campos required → agregar `@default()` o hacer nullable primero
-4. Nunca `DROP COLUMN` sin verificar que no hay datos dependientes
-5. Para rename: crear nuevo → migrar datos → eliminar viejo (en 2-3 migraciones)
+1. Define el cambio de contrato y compatibilidad con instancias anteriores, consumidores y datos existentes.
+2. Genera SQL para revisar en una base local descartable con el comando de migración del proyecto (script de `package.json`, Taskfile…), p. ej. `prisma migrate dev --create-only --name <nombre>`. `migrate dev` puede detectar drift y pedir reset; no aceptes reset de datos compartidos.
+3. Inspecciona SQL, constraints, índices, defaults, locks y volumen del backfill antes de aplicar. No edites migraciones ya aplicadas.
+4. Aplica en la base local y regenera con el comando del proyecto (p. ej. `prisma generate`); ajusta adapters/mappers y verifica tipos, tests afectados e integración cuando haya constraints, SQL o migración de datos.
+5. Despliegues usan `migrate deploy`, no `migrate dev` ni `db push`. Revisa el comando/entorno de despliegue existente antes de ejecutarlo; una edición de schema no autoriza una mutación de producción.
 
-## Schema Conventions
+## Cambios incompatibles
 
-```prisma
-model ProductMapping {
-  id               String    @id @default(uuid())
-  organizationId   String    @map("organization_id")
-  productName      String    @map("product_name") @db.VarChar(500)
-  status           String    @default("pending") @db.VarChar(20)
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
-  deletedAt        DateTime? @map("deleted_at")
+- Agregar un campo obligatorio a tablas con datos requiere un default **válido para negocio** o nullable → backfill → constraint. No inventes un valor para satisfacer la migración.
+- Para despliegue gradual, expandir → código compatible/dual write cuando corresponda → backfill por lotes idempotentes → verificar → retirar usos antiguos → contraer. No elimines el campo viejo mientras existan escritores antiguos.
+- Un rename de propiedad TypeScript puede conservar la columna con `@map`; un rename SQL directo es viable si la compatibilidad de despliegue lo permite. No impongas copia/eliminación universal.
+- Evalúa duplicados antes de crear UNIQUE; registros huérfanos antes de una FK; precisión/rango al cambiar tipos; duración de locks y presupuesto de conexiones.
+- Prisma no genera down migrations automáticamente. Documenta recuperación concreta: rollback seguro o forward-fix, respaldo y restauración verificables si hay pérdida irreversible. Revertir código no recupera datos borrados.
 
-  // Relations
-  organization     Organization @relation(fields: [organizationId], references: [id])
-
-  // Indexes
-  @@index([organizationId])
-  @@index([organizationId, status])
-  @@map("product_mappings")
-}
-```
-
-**Reglas**:
-
-- `@map("snake_case")` en todos los campos (TypeScript camelCase → DB snake_case)
-- `@@map("plural_snake_case")` en el modelo
-- `id` siempre UUID con `@default(uuid())`
-- `createdAt` + `updatedAt` en todos los modelos
-- `deletedAt` nullable para soft deletes
-- `organizationId` en todos los modelos multi-tenant
-- Indexes en `organizationId` y combinaciones frecuentes
-
-## Migration Commands
-
-```bash
-task schema:focus -- <module>              # SIEMPRE antes de tocar schema
-task db:migrate -- --name <name>           # Crear migración
-task db:generate                           # Regenerar Prisma Client
-task db:push                               # Push sin migración (dev rápido)
-task db:reset                              # Reset completo (borra datos)
-```
-
-## Migration Workflow
-
-```bash
-# 1. Focus en el módulo
-task schema:focus -- invoices
-
-# 2. Modificar schema.prisma
-
-# 3. Crear migración
-task db:migrate -- --name add-confirmation-to-invoice
-
-# 4. Regenerar client
-task db:generate
-
-# 5. Actualizar repository adapters (fromPrimitives/toPrimitives)
-
-# 6. Correr tests
-task test:file -- invoices
-```
-
-## Rename Column (Multi-Step)
-
-Renombrar columnas requiere 2-3 migraciones para no perder datos:
-
-```
-Migration 1: Agregar nuevo campo + copiar datos
-Migration 2: Eliminar campo viejo
-```
-
-## Adding Required Fields to Existing Tables
-
-```prisma
-// Opción A: nullable primero, luego required
-confirmationDate  DateTime? @map("confirmation_date")
-// → Migración para llenar datos
-// → Segunda migración para hacer required
-
-// Opción B: default value
-status  String @default("pending") @map("status")
-```
+`db push`, `db reset` y seeds son mutaciones; reserva reset para bases descartables dentro del alcance autorizado. No uses `migrate resolve` hasta verificar el SQL realmente aplicado y el estado deseado: marca historial, no ejecuta la reparación.

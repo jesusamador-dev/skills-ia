@@ -40,7 +40,7 @@ Class Adapter (herencia múltiple):
 
 **Relaciones**: Bridge se diseña desde el inicio; Adapter retroadapta. Decorator mantiene interfaz; Adapter cambia interfaz. Proxy misma interfaz; Adapter diferente. Facade trabaja con subsistemas completos; Adapter con un solo objeto.
 
-**En este proyecto**: El patrón Adapter es el corazón de la capa de infraestructura. Cada Prisma repository y AWS gateway es un adapter que implementa un port del dominio.
+**Uso típico en NestJS**: El patrón Adapter es el corazón de la capa de infraestructura. Cada repositorio Prisma y cada gateway hacia un servicio externo es un adapter que implementa un port del dominio.
 
 ---
 
@@ -112,14 +112,14 @@ Class Adapter (herencia múltiple):
 
 - Representación de datos en estructura de árbol
 - Clientes deben tratar hojas y contenedores uniformemente
-- Filesystems, UI, facturas con conceptos/items/impuestos
+- Filesystems, UI, pedidos con líneas, descuentos e impuestos
 
 **Pros**: Trabajar con árboles complejos polimórficamente. Open/Closed.
 **Contras**: Difícil proveer interfaz común para funcionalidades muy diferentes.
 
 **Relaciones**: Builder construye árboles Composite. Chain of Responsibility pasa requests por la cadena de padres. Iterator recorre Composites. Visitor opera sobre todo el árbol. Flyweight comparte nodos hoja.
 
-**En este proyecto**: La estructura CFDI es un Composite natural — Comprobante contiene Conceptos, cada Concepto contiene Impuestos (Traslados, Retenciones).
+**Uso típico en NestJS**: Un pedido es un Composite natural — `Order` contiene `OrderLine`, cada línea contiene cargos (impuestos, descuentos).
 
 ---
 
@@ -167,7 +167,7 @@ Component     ┌─────────────┐
 
 **Relaciones**: Adapter cambia interfaz; Decorator la mantiene/extiende con composición recursiva. Proxy controla lifecycle del servicio; Decorator es controlado por el cliente. Chain of Responsibility: estructura similar pero handlers pueden cortar el flujo; Decorators no.
 
-**En este proyecto**: Los Guards de NestJS (`JwtAuthGuard → OrgContextGuard → PermissionsGuard → OriginGuard`) son funcionalmente un chain de decorators sobre el request handling.
+**Uso típico en NestJS**: Los Guards (`JwtAuthGuard → TenantContextGuard → PermissionsGuard`) son funcionalmente un chain de decorators sobre el request handling.
 
 ---
 
@@ -200,7 +200,7 @@ Component     ┌─────────────┐
 
 **Relaciones**: Adapter wrappea un objeto; Facade wrappea un subsistema completo. Abstract Factory puede ser alternativa a Facade. Mediator coordina comunicación bidireccional; Facade es unidireccional. Facade suele ser Singleton.
 
-**En este proyecto**: Los Application Services (Command/Query Handlers) actúan como facades sobre la lógica de dominio, exponiendo operaciones simples al controller.
+**Uso típico en NestJS**: Los Application Services (Command/Query Handlers) actúan como facades sobre la lógica de dominio, exponiendo operaciones simples al controller.
 
 ---
 

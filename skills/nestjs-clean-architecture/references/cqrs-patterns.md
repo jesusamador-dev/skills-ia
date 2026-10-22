@@ -1,5 +1,7 @@
 # CQRS Patterns Reference
 
+Los tipos y módulos de ejemplo son ilustrativos; comprueba las firmas reales antes de copiar. Los handlers dependen de ports; solo los archivos de composición NestJS importan módulos de infraestructura.
+
 ## Command (Write Operation)
 
 ### Command Class
@@ -7,17 +9,17 @@
 ```typescript
 // src/{feature}/application/commands/{action}/{action}.command.ts
 
-export interface CreateMappingData {
+export interface CreateProductData {
   productName: string;
   productDescription?: string;
   externalId?: string;
   unitOfMeasure?: string;
 }
 
-export class CreateMappingCommand {
+export class CreateProductCommand {
   constructor(
-    public readonly organizationId: string,
-    public readonly data: CreateMappingData,
+    public readonly tenantId: string,
+    public readonly data: CreateProductData,
     public readonly userId: string,
   ) {}
 }
@@ -31,42 +33,42 @@ export class CreateMappingCommand {
 import {CommandHandler, ICommandHandler} from '@nestjs/cqrs';
 import {Inject, Logger} from '@nestjs/common';
 import {
-  PRODUCT_MAPPING_REPOSITORY,
-  ProductMappingRepository,
-} from '@/products/domain/ports/repositories/product-mapping.repository';
+  PRODUCT_REPOSITORY,
+  ProductRepository,
+} from '@/products/domain/ports/repositories/product.repository';
 
-export interface CreateMappingResult {
+export interface CreateProductResult {
   id: string;
   status: string;
 }
 
-@CommandHandler(CreateMappingCommand)
-export class CreateMappingHandler implements ICommandHandler<CreateMappingCommand> {
-  private readonly logger = new Logger(CreateMappingHandler.name);
+@CommandHandler(CreateProductCommand)
+export class CreateProductHandler implements ICommandHandler<CreateProductCommand> {
+  private readonly logger = new Logger(CreateProductHandler.name);
 
   constructor(
-    @Inject(PRODUCT_MAPPING_REPOSITORY)
-    private readonly mappingRepo: ProductMappingRepository,
+    @Inject(PRODUCT_REPOSITORY)
+    private readonly productRepo: ProductRepository,
   ) {}
 
-  async execute(command: CreateMappingCommand): Promise<CreateMappingResult> {
-    this.logger.log(`Creating mapping for org ${command.organizationId}`);
+  async execute(command: CreateProductCommand): Promise<CreateProductResult> {
+    this.logger.log({message: 'Creando producto', tenantId: command.tenantId});
 
-    const mapping = ProductMapping.create({
-      organizationId: command.organizationId,
+    const product = Product.create({
+      tenantId: command.tenantId,
       productName: command.data.productName,
       productDescription: command.data.productDescription,
       externalId: command.data.externalId,
-      source: ExternalSource.create('API'),
+      source: ProductSource.create('API'),
     });
 
-    await this.mappingRepo.save(mapping);
+    await this.productRepo.save(product);
 
-    this.logger.log(`Mapping created: ${mapping.id.value}`);
+    this.logger.log({message: 'Producto creado', productId: product.id.value});
 
     return {
-      id: mapping.id.value,
-      status: mapping.status,
+      id: product.id.value,
+      status: product.status,
     };
   }
 }
@@ -82,9 +84,9 @@ import {CqrsModule} from '@nestjs/cqrs';
 import {InfrastructureModule} from '../../infrastructure/infrastructure.module';
 
 const commandHandlers = [
-  CreateMappingHandler,
-  BulkConfirmMappingsHandler,
-  ReclassifyMappingHandler,
+  CreateProductHandler,
+  BulkPublishProductsHandler,
+  ArchiveProductHandler,
 ];
 
 @Module({
@@ -106,10 +108,10 @@ export class CommandsModule {}
 
 import {IQuery} from '@nestjs/cqrs';
 
-export class GetMappingByIdQuery implements IQuery {
+export class GetProductByIdQuery implements IQuery {
   constructor(
-    public readonly mappingId: string,
-    public readonly organizationId: string,
+    public readonly productId: string,
+    public readonly tenantId: string,
   ) {}
 }
 ```
@@ -122,49 +124,47 @@ export class GetMappingByIdQuery implements IQuery {
 import {IQueryHandler, QueryHandler} from '@nestjs/cqrs';
 import {Inject, Logger} from '@nestjs/common';
 
-export interface ProductMappingDetailDto {
+export interface ProductDetailDto {
   id: string;
   productName: string;
-  satProductCode: string | null;
-  satProductDescription: string | null;
-  confidence: number | null;
+  categoryCode: string | null;
+  categoryName: string | null;
+  price: number | null;
   status: string;
 }
 
-@QueryHandler(GetMappingByIdQuery)
-export class GetMappingByIdHandler implements IQueryHandler<
-  GetMappingByIdQuery,
-  ProductMappingDetailDto
-> {
-  private readonly logger = new Logger(GetMappingByIdHandler.name);
+@QueryHandler(GetProductByIdQuery)
+export class GetProductByIdHandler implements IQueryHandler<GetProductByIdQuery, ProductDetailDto> {
+  private readonly logger = new Logger(GetProductByIdHandler.name);
 
   constructor(
-    @Inject(PRODUCT_MAPPING_REPOSITORY)
-    private readonly mappingRepository: ProductMappingRepository,
+    @Inject(PRODUCT_REPOSITORY)
+    private readonly productRepository: ProductRepository,
   ) {}
 
-  async execute(query: GetMappingByIdQuery): Promise<ProductMappingDetailDto> {
-    const mapping = await this.mappingRepository.findById(query.mappingId);
+  async execute(query: GetProductByIdQuery): Promise<ProductDetailDto> {
+    // El port del ejemplo exige scope; adapta también su implementación y tests.
+    const product = await this.productRepository.findById(query.productId, query.tenantId);
 
-    if (!mapping) {
-      throw ClassificationError.productNotFound(query.mappingId);
+    if (!product) {
+      throw ProductError.productNotFound(query.productId);
     }
 
-    if (mapping.organizationId !== query.organizationId) {
-      throw ClassificationError.productNotFound(query.mappingId);
+    if (product.tenantId !== query.tenantId) {
+      throw ProductError.productNotFound(query.productId);
     }
 
-    return this.mapToDto(mapping);
+    return this.mapToDto(product);
   }
 
-  private mapToDto(mapping: ProductMapping): ProductMappingDetailDto {
-    const primitives = mapping.toPrimitives();
+  private mapToDto(product: Product): ProductDetailDto {
+    const primitives = product.toPrimitives();
     return {
       id: primitives.id,
       productName: primitives.productName,
-      satProductCode: primitives.satProductCode,
-      satProductDescription: primitives.satProductDescription,
-      confidence: primitives.confidence,
+      categoryCode: primitives.categoryCode,
+      categoryName: primitives.categoryName,
+      price: primitives.price,
       status: primitives.status,
     };
   }
@@ -178,7 +178,7 @@ import {Module} from '@nestjs/common';
 import {CqrsModule} from '@nestjs/cqrs';
 import {InfrastructureModule} from '../../infrastructure/infrastructure.module';
 
-const queryHandlers = [GetMappingByIdHandler, ListMappingsHandler, GetMappingsStatsHandler];
+const queryHandlers = [GetProductByIdHandler, ListProductsHandler, GetProductsStatsHandler];
 
 @Module({
   imports: [CqrsModule, InfrastructureModule],

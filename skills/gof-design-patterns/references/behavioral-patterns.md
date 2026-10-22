@@ -30,7 +30,7 @@
 
 **Relaciones**: CoR + Composite: hojas pasan requests por cadena de padres. CoR vs Decorator: similar estructura pero CoR puede cortar el flujo.
 
-**En este proyecto**: Los Guards de NestJS son una Chain of Responsibility — `JwtAuthGuard → OrgContextGuard → PermissionsGuard → OriginGuard`. Si uno falla, corta la cadena.
+**Uso típico en NestJS**: Los Guards son una Chain of Responsibility — `JwtAuthGuard → TenantContextGuard → PermissionsGuard`. Si uno falla, corta la cadena.
 
 ---
 
@@ -68,7 +68,7 @@
 
 **Relaciones**: Prototype para copias en historial. Strategy: similar superficie pero Command encapsula operación completa (qué + datos); Strategy encapsula algoritmo (cómo). Memento + Command para undo.
 
-**En este proyecto**: CQRS usa Command pattern nativamente. `CreateMappingCommand` encapsula datos + `CreateMappingHandler` ejecuta la lógica. El `CommandBus` es el invoker.
+**Uso típico en NestJS**: CQRS usa Command pattern nativamente. `CreateOrderCommand` encapsula datos + `CreateOrderHandler` ejecuta la lógica. El `CommandBus` es el invoker.
 
 ---
 
@@ -140,7 +140,7 @@
 
 **Relaciones**: Facade simplifica interfaz (unidireccional). Mediator coordina comunicación (bidireccional). Observer permite pub/sub dinámico; Mediator centraliza control.
 
-**En este proyecto**: El `CommandBus` y `QueryBus` de NestJS CQRS actúan como mediators — los controllers envían commands/queries sin conocer los handlers.
+**Uso típico en NestJS**: El `CommandBus` y `QueryBus` de NestJS CQRS actúan como mediators — los controllers envían commands/queries sin conocer los handlers.
 
 ---
 
@@ -207,7 +207,7 @@
 
 **Relaciones**: CoR, Command, Observer: diferentes formas de conectar senders/receivers. Mediator puede implementarse usando Observer internamente.
 
-**En este proyecto**: El sistema de Domain Events usa Observer — `EventHandlerRegistry` mantiene handlers suscritos a tipos de evento. Cuando se publica un evento, todos los handlers suscritos se ejecutan.
+**Uso típico en NestJS**: Los Domain Events usan Observer — el `EventBus` (o un registro de handlers) mantiene handlers suscritos a tipos de evento. Cuando se publica un evento, todos los handlers suscritos se ejecutan.
 
 ---
 
@@ -246,7 +246,7 @@
 
 **Relaciones**: Strategy: similar estructura pero estados se conocen entre sí y controlan transiciones; strategies son independientes. Bridge/Adapter: misma estructura composicional, diferentes problemas.
 
-**En este proyecto**: `ProductMapping` tiene estados implícitos (pending → classified → confirmed/rejected). Candidato natural para State pattern si la complejidad crece.
+**Uso típico en NestJS**: `Order` tiene estados implícitos (pending → paid → shipped/cancelled). Candidato natural para State pattern si la complejidad crece.
 
 ---
 
@@ -285,7 +285,7 @@
 
 **Relaciones**: Bridge/State/Adapter: estructuras similares, problemas diferentes. Command: convierte operación en objeto; Strategy: intercambia algoritmos. Decorator: cambia exterior; Strategy: cambia interior. Template Method: herencia estática; Strategy: composición dinámica.
 
-**En este proyecto**: El timbrado CFDI usa Strategy pattern — `CfdiStrategy` con implementaciones por tipo (Ingreso, Egreso, Pago, Traslado). Cada strategy sabe construir su XML específico.
+**Uso típico en NestJS**: Strategy para variantes de un mismo proceso — `PaymentStrategy` con implementaciones por método (tarjeta, transferencia, wallet). Cada strategy sabe construir su payload específico.
 
 ---
 

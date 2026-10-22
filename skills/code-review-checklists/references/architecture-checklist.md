@@ -67,15 +67,15 @@ FORBIDDEN:
   - CommandsModule imports CqrsModule + InfrastructureModule
 
 - [ ] **Guards on Endpoints**
-  - Class-level: `@UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard, OriginGuard)`
-  - Method-level: `@RequirePermissions({ scopes: [...] })`
+  - Class-level: `@UseGuards(JwtAuthGuard, TenantContextGuard, PermissionsGuard)` (o los guards equivalentes del proyecto)
+  - Method-level: decorador de permisos/roles propio del proyecto (p. ej. `@Permissions(...)`)
 
 - [ ] **Swagger Documentation**
   - `@ApiTags()` on controller
   - `@ApiBearerAuth()` on controller
   - `@ApiOperation()` on every method
   - `@ApiResponse()` with type on every method
-  - `@ApiHeader({ name: 'x-organization-id' })` where needed
+  - `@ApiHeader({ name: 'x-tenant-id' })` where needed
 
 - [ ] **Imports**
   - Path aliases: `@/module/...`

@@ -1,362 +1,85 @@
 # Testing Debugging
 
-Stack: Jest 30 + ts-jest 29, @nestjs/testing 11, @cucumber/cucumber 12 (BDD), SWC compiler.
+Stack: Jest 30 + ts-jest, @nestjs/testing, @cucumber/cucumber (BDD).
 
 ---
 
-## Jest Configuration
+## Jest — índice rápido (genéricos, una línea c/u)
 
-El proyecto no tiene un `jest.config.js` en la raíz — la configuración de Jest para unit tests está en `package.json` o en un archivo separado. Los e2e usan `test/jest-e2e.json`. El BDD usa Cucumber con `cucumber.js`.
-
-Path aliases en tsconfig:
-
-```json
-{
-  "paths": {
-    "@shared/*": ["shared/*"],
-    "@/*": ["*"]
-  }
-}
-```
-
-Estos aliases DEBEN tener su equivalente `moduleNameMapper` en cualquier configuración de Jest para que los imports resuelvan.
+- **"Cannot find module '@/...'"** → los path aliases de tsconfig necesitan su espejo en `moduleNameMapper` de la config de Jest del proyecto (`jest.config.ts`). En BDD lo resuelve `tsconfig-paths/register` en `cucumber.js`.
+- **"Unexpected token" / transform error** → el `transform` no cubre el archivo, o un paquete ESM en node_modules necesita `transformIgnorePatterns`.
+- **Timeout 5000ms** → operación que no resuelve o conexión real en unit test; mockear el puerto (ver skill `nestjs-testing-patterns`).
+- **Mock no se resetea** → `jest.clearAllMocks()` en `afterEach` (clear = calls; reset = también implementación; restore = solo spies).
+- **`rejects.toThrow` sin `await`** → el test pasa aunque falle; siempre `await expect(...).rejects.toThrow(...)`.
+- **Debug de un test puntual** → `--testPathPatterns="<nombre>" --verbose --runInBand` (en serie, útil para leaks de estado entre tests).
 
 ---
 
-## Common Jest Issues
+## NestJS TestingModule
 
-### "Cannot find module '@/...'" o "Cannot find module '@shared/...'"
-
-**Causa**: Jest no conoce los path aliases de tsconfig — no usa `tsconfig-paths` por defecto.
-
-**Fix en jest config**:
-
-```javascript
-// jest.config.js o sección "jest" en package.json
-module.exports = {
-  moduleNameMapper: {
-    '^@shared/(.*)$': '<rootDir>/src/shared/$1',
-    '^@/(.*)$': '<rootDir>/src/$1',
-  },
-  transform: {
-    '^.+\\.(t|j)s$': ['ts-jest', {tsconfig: 'tsconfig.json'}],
-  },
-};
-```
-
-Para BDD con Cucumber, esto es manejado por `tsconfig-paths/register` en `cucumber.js`:
-
-```javascript
-requireModule: ['ts-node/register', 'tsconfig-paths/register'],
-```
-
-### "Unexpected token" / Transform Error
-
-**Causa**: ts-jest no está transformando el archivo, o hay un mismatch de versiones.
-
-**Fix**:
-
-```javascript
-// Asegurarse que la transformación cubre todos los archivos relevantes
-transform: {
-  '^.+\\.(t|j)s$': 'ts-jest',
-},
-moduleFileExtensions: ['js', 'json', 'ts'],
-```
-
-Si el error viene de un archivo en `node_modules` que usa ESM:
-
-```javascript
-transformIgnorePatterns: [
-  'node_modules/(?!(some-esm-package)/)',
-],
-```
-
-### Test Timeout / "Exceeded timeout of 5000 ms"
-
-**Causas**: Operación asíncrona no resuelve, mock que cuelga, o conexión DB real en unit test.
-
-**Fix**:
+### Override de Provider: usar el Symbol, no la clase/interface
 
 ```typescript
-// Aumentar timeout para un test específico
-it('should do slow thing', async () => { ... }, 30000);
-
-// O globalmente en jest-setup.ts
-jest.setTimeout(30000);
-
-// Verificar que no hay conexiones reales — usar mocks de repositorio
-// Ver: nestjs-testing-patterns skill para patrones de mock
-```
-
-### Mock no Funciona / Mock no se Resetea
-
-**Causa**: `jest.clearAllMocks()` o `jest.resetAllMocks()` no está en `beforeEach`.
-
-**Fix**:
-
-```typescript
-describe('CreateMappingHandler', () => {
-  beforeEach(() => {
-    jest.clearAllMocks(); // Limpia calls y resultados
-    // jest.resetAllMocks(); // También resetea implementaciones
-    // jest.restoreAllMocks(); // Restaura spies a original
-  });
-});
-```
-
-**Diferencia importante**:
-
-- `clearAllMocks()` → limpia `.mock.calls`, `.mock.instances` — NO resetea implementación
-- `resetAllMocks()` → limpia calls + resetea implementaciones a `undefined`
-- `restoreAllMocks()` → solo para `jest.spyOn()`, restaura la función original
-
-### Mock de Módulo Completo no Aplicado
-
-```typescript
-// Si jest.mock() no está al top-level del archivo, puede no aplicar
-jest.mock(
-  '@/products/infrastructure/adapters/repositories/prisma/prisma-product-mapping.repository',
-);
-
-describe('...', () => {
-  // Ahora el módulo está mockeado
-});
-```
-
-### Async Test sin await / sin return
-
-```typescript
-// Mal — el test pasa aunque la assertion falle (promesa no esperada)
-it('should reject', () => {
-  expect(handler.execute(command)).rejects.toThrow(MappingNotFoundError);
-});
+// Mal
+.overrideProvider(MyEntityRepository) // interface/clase — no es el token
 
 // Bien
-it('should reject', async () => {
-  await expect(handler.execute(command)).rejects.toThrow(MappingNotFoundError);
-});
+.overrideProvider(MY_ENTITY_REPOSITORY) // el Symbol exacto del port
+.useValue(mockRepository)
 ```
 
----
+Mismo principio al proveer mocks: `{provide: MY_ENTITY_REPOSITORY, useValue: mock}` con métodos tipados ejercitados por el test; una factory completa solo si el contrato compartido la necesita (skill `nestjs-testing-patterns`).
 
-## NestJS TestingModule Issues
-
-### Override de Provider no Funciona
-
-```typescript
-// Mal — el orden importa, y el override debe ser del mismo token
-const module = await Test.createTestingModule({
-  imports: [ProductsModule],
-})
-  .overrideProvider(ProductMappingRepository) // Mal — usar el Symbol, no la clase/interface
-  .useValue(mockRepository)
-  .compile();
-
-// Bien
-const module = await Test.createTestingModule({
-  imports: [ProductsModule],
-})
-  .overrideProvider(PRODUCT_MAPPING_REPOSITORY) // El Symbol exacto
-  .useValue(mockRepository)
-  .compile();
-```
-
-### Patrón para Handler Unit Test
-
-```typescript
-// Patrón establecido en el proyecto
-describe('CreateMappingHandler', () => {
-  let handler: CreateMappingHandler;
-  let mockMappingRepository: jest.Mocked<ProductMappingRepository>;
-
-  beforeEach(async () => {
-    mockMappingRepository = {
-      save: jest.fn(),
-      findById: jest.fn(),
-      findByExternalId: jest.fn(),
-      // ... todos los métodos del interface
-    };
-
-    const module = await Test.createTestingModule({
-      providers: [
-        CreateMappingHandler,
-        {
-          provide: PRODUCT_MAPPING_REPOSITORY,
-          useValue: mockMappingRepository,
-        },
-      ],
-    }).compile();
-
-    handler = module.get(CreateMappingHandler);
-  });
-
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-});
-```
-
-### `compile()` no Llamado
-
-```typescript
-// Mal — get() antes de compile()
-const module = Test.createTestingModule({ ... });
-const service = module.get(MyService); // ERROR
-
-// Bien
-const module = await Test.createTestingModule({ ... }).compile();
-const service = module.get(MyService);
-```
-
-### Módulo no Inicializado (onModuleInit no ejecutado)
-
-```typescript
-// Si el servicio tiene lógica en onModuleInit, llamar init() explícitamente
-const app = module.createNestApplication();
-await app.init();
-```
+- `compile()` debe llamarse (y awaitearse) antes de `module.get(...)`.
+- Si el servicio tiene lógica en `onModuleInit`, crear la app y llamar `await app.init()`.
 
 ---
 
 ## Cucumber/BDD Issues
 
-### Estructura del Proyecto BDD
+### Estructura BDD sugerida
 
 ```
 test/bdd/
-├── features/
-│   ├── domain/          # @unit — lógica de dominio pura
-│   ├── application/     # @integration — handlers con mocks de repo
-│   └── e2e/             # @e2e — HTTP real con DB real
-├── steps/               # Step definitions (*.steps.ts)
-└── support/             # World, hooks, helpers
+├── features/            # por bounded context, NO por nivel de test
+│   ├── orders/
+│   ├── products/
+│   └── domain/          # dominio puro
+├── steps/{bc}/          # Step definitions (*.steps.ts), mismo BC que el feature
+└── support/             # World, hooks, helpers (world.ts)
 ```
 
-### Comandos
+El nivel de test se declara con **tags** (`@unit`), no con la carpeta: el perfil `unit` de
+`cucumber.js` filtra por tag sobre todos los features. Acotar `paths` a una carpeta de nivel
+hace que el perfil no encuentre nada y, según el runner, salga con código 0 — un verde falso.
 
-```bash
-pnpm test:bdd                   # Todos los features
-pnpm test:bdd:unit              # Solo @unit
-pnpm test:bdd:integration       # Solo @integration
-pnpm test:bdd:e2e               # Solo @e2e
-```
+Un `cucumber.js` típico define perfiles como `default` (todos los features) y `unit` (filtra `@unit`); corre con el comando BDD del proyecto (Taskfile, scripts de `package.json`, `npx cucumber-js`).
 
 ### "Step not found" / "Undefined step"
 
-**Causas**:
+1. **Mismatch de expresión** — el step del `.feature` no coincide con el string/regex del definition; usar `{string}` para capturar valores entre comillas.
+2. **Archivo de steps fuera del glob** — `cucumber.js` solo carga los archivos que coinciden con su glob (p. ej. `test/bdd/steps/**/*.steps.ts`); un archivo fuera de esa ruta no se registra.
+3. **Case-sensitive** — `Given` vs `given` en el `.feature`.
 
-1. **Regex mismatch** — el step en `.feature` no coincide con la regex/string en el step definition.
+### Estado entre Steps
 
-   ```gherkin
-   # Feature
-   Given a product mapping with id "abc-123"
-
-   # Step file — mal (falta comillas en regex)
-   Given('a product mapping with id {string}', ...) // Bien — usar {string} para capturar con comillas
-   Given(/a product mapping with id (.+)/, ...)      // Bien — regex explícita
-   ```
-
-2. **Archivo de steps no importado** — `cucumber.js` requiere `test/bdd/steps/**/*.steps.ts`. Si el archivo está fuera de esa ruta, no se registrará.
-
-3. **Typo en el step** — Cucumber es case-sensitive. `Given` vs `given` en el `.feature`.
-
-### Estado no Compartido entre Steps
-
-Cucumber reinicia el mundo (`World`) entre cada escenario. Para compartir estado entre steps del mismo escenario, usar la instancia `this` (World):
+Cucumber reinicia el `World` entre escenarios; el estado del mismo escenario se comparte vía `this` tipado con el World del proyecto (p. ej. `test/bdd/support/world.ts`, ver skill `nestjs-testing-patterns`).
 
 ```typescript
-// support/world.ts
-import {setWorldConstructor, World} from '@cucumber/cucumber';
-
-export class LummyWorld extends World {
-  productMapping?: ProductMapping;
-  lastError?: Error;
-}
-
-setWorldConstructor(LummyWorld);
-
-// steps/product-mapping.steps.ts
-import {Given, When, Then} from '@cucumber/cucumber';
-import {LummyWorld} from '../support/world';
-
-Given<LummyWorld>('a product mapping exists', async function () {
-  this.productMapping = await createProductMapping(); // disponible en steps siguientes
-});
-
-Then<LummyWorld>('the mapping should have status {string}', function (status: string) {
-  expect(this.productMapping?.status).toBe(status); // accede al estado del Given
+Given<AppWorld>('an order exists', async function () {
+  this.myEntity = await createMyEntity(); // disponible en steps siguientes
 });
 ```
 
-### Step Asíncrono sin await
+- **Step asíncrono sin `await`** → el siguiente step puede correr antes; los steps async siempre awaitean.
+- **Hooks** — `Before`/`After` en `test/bdd/support/` para setup/cleanup por escenario.
 
-```typescript
-// Mal — el step retorna sin esperar
-When('I create a mapping', function () {
-  handler.execute(command); // NO awaited — el siguiente step puede correr antes
-});
-
-// Bien
-When('I create a mapping', async function () {
-  await handler.execute(command);
-});
-```
-
-### Hook de Limpieza
-
-```typescript
-// support/hooks.ts
-import {Before, After} from '@cucumber/cucumber';
-
-Before(async function () {
-  // Setup antes de cada escenario
-  await prisma.productMapping.deleteMany({where: {organizationId: 'test-org'}});
-});
-
-After(async function () {
-  // Cleanup después de cada escenario
-  jest.clearAllMocks();
-});
-```
-
-### Tags no Filtran Correctamente
-
-```gherkin
-@unit @products
-Feature: Product Mapping
-
-  @unit
-  Scenario: Create a mapping
-    ...
-```
+### Tags
 
 ```bash
-# Ejecutar solo escenarios con tag @products
-pnpm cucumber-js --tags "@products"
-
-# Excluir
-pnpm cucumber-js --tags "not @e2e"
-
-# Combinación
-pnpm cucumber-js --tags "@unit and @products"
+cucumber-js --tags "@unit and @products"   # combinación
+cucumber-js --tags "not @e2e"              # exclusión
 ```
-
----
-
-## SWC + Jest Interacción
-
-El proyecto usa SWC para el servidor (`nest-cli.json`), pero Jest usa `ts-jest` para los tests (ver `test/jest-e2e.json`). Si hay inconsistencias de transformación:
-
-```bash
-# Correr un test específico con más detalle
-pnpm jest --testPathPattern="create-mapping" --verbose
-
-# Ver por qué un test falla con más contexto
-pnpm jest --testPathPattern="create-mapping" --no-coverage --runInBand
-```
-
-`--runInBand` ejecuta tests en serie (sin workers paralelos), útil para debuggear problemas de concurrencia o leaks de estado entre tests.
 
 ---
 
@@ -369,29 +92,15 @@ pnpm jest --testPathPattern="create-mapping" --no-coverage --runInBand
 providers: [PrismaService];
 
 // Bien — mock del repositorio directamente
-providers: [{provide: PRODUCT_MAPPING_REPOSITORY, useValue: mockMappingRepository}];
+providers: [{provide: MY_ENTITY_REPOSITORY, useValue: mockEntityRepository}];
 ```
 
 ### PrismaService en Integration Tests (con DB)
 
 ```typescript
-// Para tests que necesitan DB real (e2e, integration)
-const module = await Test.createTestingModule({
-  imports: [SharedModule], // incluye PrismaService
-  providers: [PrismaProductMappingRepository],
-}).compile();
-
-const prisma = module.get(PrismaService);
-
 afterAll(async () => {
   await prisma.$disconnect(); // Evitar que el pool quede abierto
 });
 ```
 
-Si el pool no se cierra, Jest colgará después de que los tests terminen con:
-
-```
-Jest did not exit one second after the test run has completed.
-```
-
-Fix: `--forceExit` flag (último recurso) o asegurarse de cerrar todas las conexiones en `afterAll`.
+Si el pool no se cierra, Jest cuelga al terminar con `Jest did not exit one second after the test run has completed.` Fix: cerrar conexiones, módulos y timers en cleanup. No uses `--forceExit` para dar por resuelto el leak.

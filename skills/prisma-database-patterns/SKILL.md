@@ -1,15 +1,17 @@
 ---
 name: prisma-database-patterns
-description: Patrones de base de datos y Prisma para proyectos NestJS. Schema design, migraciones, query optimization, soft deletes y multi-tenancy filters. Usar cuando se trabaje con schema.prisma, migraciones, queries complejos o performance de DB.
+description: Diseñar, implementar y revisar schemas, migraciones y adapters Prisma/PostgreSQL; queries, aislamiento de tenant, transacciones y concurrencia. Aplicar automáticamente ante cambios de persistencia.
 ---
 
 # Prisma Database Patterns
 
 Patrones de Prisma 7 + PostgreSQL para proyectos NestJS.
 
+Aplicación automática conforme a las instrucciones del proyecto (`AGENTS.md`/`CLAUDE.md`). Lee solo las referencias del área afectada y contrasta las firmas/configuración con el código vigente; los ejemplos no autorizan operaciones externas.
+
 ## When to Use
 
-- Modificar `schema.prisma` (agregar modelos, campos, relaciones)
+- Modificar el schema de Prisma (agregar modelos, campos, relaciones)
 - Crear o ejecutar migraciones
 - Optimizar queries lentos o N+1
 - Implementar repository adapters
@@ -19,37 +21,25 @@ Patrones de Prisma 7 + PostgreSQL para proyectos NestJS.
 
 ### Commands
 
-```bash
-task schema:focus -- <module>              # SIEMPRE antes de tocar schema
-task db:migrate -- --name <name>           # Crear migración
-task db:generate                           # Regenerar Prisma Client
-task db:push                               # Push sin migración (dev rápido)
-task db:studio                             # GUI de Prisma
-task db:reset                              # Reset completo (borra datos)
-```
+Para migraciones, regenerar el client, studio o reset, usa los comandos definidos por el proyecto (scripts de `package.json`, Taskfile…). Los estándar de Prisma son `prisma migrate dev --create-only`, `prisma generate`, `prisma studio` y `prisma migrate reset`; no invoques `prisma` directo si el proyecto define wrappers.
 
 ### Schema Location
 
-```
-src/shared/infrastructure/database/prisma/schema.prisma
-```
+Si el proyecto usa schema multi-archivo: una carpeta `schema/` con un `.prisma` por bounded context (la ruta exacta la define la config de Prisma del proyecto, ej. `prisma.config.ts`; p. ej. `prisma/schema/`). Antes de modificar, lee solo el `.prisma` del bounded context relevante — no cargues todos los archivos.
 
 ### Key Rules
 
-- `@map("snake_case")` en todos los campos (TypeScript camelCase → DB snake_case)
-- `@@map("plural_snake_case")` en el modelo
-- `id` siempre UUID con `@default(uuid())`
-- `createdAt` + `updatedAt` en todos los modelos
-- `deletedAt` nullable para soft deletes
-- `organizationId` en todos los modelos multi-tenant
-- Indexes en `organizationId` y combinaciones frecuentes
-- **SIEMPRE** filtrar por `organizationId` + `deletedAt: null` en queries
-- **NUNCA** `findMany` sin `take` limit
-- **NUNCA** loops con DB calls individuales → usar `where: { id: { in: ids } }`
+- Lee `prisma.config.ts`, el schema afectado y sus relaciones antes de editar. Conserva convenciones reales de nombres, identidad y timestamps; no todos los modelos tienen tenant ni soft delete.
+- Define el scope del modelo y aplícalo en reads **y writes**, relaciones, bulk y SQL. Para soft deletes, filtra `deletedAt: null` solo donde el contrato/modelo lo requiere.
+- Acota listados y relaciones con paginación/batches; evita N+1 y filtros externos que sobrescriban scope.
+- Constraints y escrituras condicionales protegen invariantes concurrentes; prechecks no reemplazan esas garantías.
+- Comparte contexto transaccional para estado y outbox; prueba atomicidad/locks con PostgreSQL real cuando cambien.
+- Revisa SQL antes de aplicar. Distingue migración local `migrate dev` de deploy; cambios incompatibles requieren compatibilidad, backfill y recuperación concreta.
 
 ## Deep Dive (References)
 
 | Topic                                                                       | File                               |
 | --------------------------------------------------------------------------- | ---------------------------------- |
 | Soft deletes, multi-tenancy, pagination, N+1, batch ops, repository adapter | `references/query-patterns.md`     |
+| Locks transaccionales bloqueantes con orden determinista (multi-entidad)    | `references/query-patterns.md`     |
 | Migration safety, schema conventions, migration workflow, rename columns    | `references/migration-patterns.md` |

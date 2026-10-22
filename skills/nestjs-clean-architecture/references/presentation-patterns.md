@@ -2,6 +2,12 @@
 
 ## Controller
 
+Los snippets siguientes ilustran estructura; los tipos de ejemplo se adaptan al contrato real del BC. El DTO no decide tenant/actor: construye los argumentos explícitamente desde identidad y scope validados. No pases objetos HTTP enteros a persistencia.
+
+Los guards de auth, tenant y autorización son GLOBALES (`APP_GUARD` en `AppModule`). El comportamiento por endpoint/controller se controla con decoradores: metadata (p. ej. `@Public()` para endpoints sin auth, un decorador de scope de tenant o un decorador de permisos propios del proyecto). Un `@UseGuards()` local solo se admite como complemento explícito y DI-safe, nunca para sustituir esos guards globales. El id del tenant llega por path param y un guard global lo valida contra la identidad.
+
+Un decorador de permisos (aquí `@RequirePermission`, nombre ilustrativo) declara la **capacidad** que exige el endpoint (`'orders.write'`), no el rol de quien la tiene: el rol se traduce a capacidades en un catálogo central de permisos. El permiso debe existir en ese catálogo y ser concreto — se verifica al arrancar, así que un typo tumba el boot en vez de aparecer como 403 en producción. Sirve a nivel de clase (valor por defecto del controller) y de método (lo afina).
+
 ```typescript
 import {
   Controller,
@@ -10,101 +16,90 @@ import {
   Patch,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   HttpCode,
   HttpStatus,
-  UseGuards,
   Logger,
 } from '@nestjs/common';
 import {CommandBus, QueryBus} from '@nestjs/cqrs';
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiHeader,
-  ApiParam,
-  ApiQuery,
-} from '@nestjs/swagger';
-import {JwtAuthGuard} from '@/shared/infrastructure/guards/jwt-auth.guard';
-import {OrganizationContextGuard} from '@/shared/infrastructure/guards/organization-context.guard';
-import {PermissionsGuard} from '@/shared/infrastructure/guards/permissions.guard';
-import {OriginGuard} from '@/shared/infrastructure/guards/origin.guard';
-import {RequirePermissions} from '@/shared/infrastructure/decorators/require-permissions.decorator';
-import {CurrentOrganizationId} from '@/shared/infrastructure/decorators/current-organization-id.decorator';
-import {CurrentIdentity} from '@/shared/infrastructure/decorators/current-identity.decorator';
-import {Scopes} from '@/auth/domain/constants/scopes.constants';
+import {ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery} from '@nestjs/swagger';
+// Rutas ilustrativas: usa los decoradores y tipos equivalentes de tu proyecto.
+import {AuthenticatedIdentity} from '@shared/domain/value-objects/authenticated-identity.value-object';
+import {CurrentIdentity} from '@shared/presentation/decorators/current-identity.decorator';
+import {IdempotencyKey} from '@shared/presentation/decorators/idempotency-key.decorator';
+import {RequirePermission} from '@shared/presentation/decorators/require-permission.decorator';
+import {ScopedToTenant} from '@shared/presentation/decorators/scoped-to-tenant.decorator';
 
-@ApiTags('Product Mappings')
-@ApiBearerAuth()
-@Controller('products/mappings')
-@UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard, OriginGuard)
-export class ProductMappingsController {
-  private readonly logger = new Logger(ProductMappingsController.name);
+@ApiTags('Products')
+@Controller({path: 'tenants', version: '1'})
+@ScopedToTenant({type: 'tenant', paramName: 'id'})
+export class ProductController {
+  private readonly logger = new Logger(ProductController.name);
 
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
   ) {}
 
-  @Post()
+  @Post(':id/products')
+  @RequirePermission('products.write')
   @HttpCode(HttpStatus.CREATED)
-  @RequirePermissions({scopes: [Scopes.PRODUCTS]})
-  @ApiOperation({summary: 'Create a product mapping'})
-  @ApiHeader({name: 'x-organization-id', required: true, description: 'Organization ID'})
-  @ApiResponse({status: 201, description: 'Mapping created', type: ProductMappingResponseDto})
+  @IdempotencyKey()
+  @ApiOperation({summary: 'Create a product'})
+  @ApiResponse({status: 201, description: 'Product created', type: ProductResponseDto})
   @ApiResponse({status: 400, description: 'Invalid input'})
   @ApiResponse({status: 401, description: 'Unauthorized'})
   async create(
-    @CurrentOrganizationId() organizationId: string,
-    @CurrentIdentity() identity: IJwtPayload,
-    @Body() dto: CreateMappingDto,
-  ): Promise<ProductMappingResponseDto> {
-    return this.commandBus.execute(new CreateMappingCommand(organizationId, dto, identity.sub));
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @CurrentIdentity() identity: AuthenticatedIdentity,
+    @Body() dto: CreateProductDto,
+  ): Promise<ProductResponseDto> {
+    return this.commandBus.execute(new CreateProductCommand(tenantId, dto, identity.userId));
   }
 
-  @Get()
+  @Get(':id/products')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions({scopes: [Scopes.PRODUCTS]})
-  @ApiOperation({summary: 'List product mappings'})
+  @ApiOperation({summary: 'List products'})
   @ApiQuery({name: 'page', required: false, type: Number})
   @ApiQuery({name: 'limit', required: false, type: Number})
-  @ApiQuery({name: 'status', required: false, enum: MappingStatus})
-  @ApiResponse({status: 200, type: PaginatedMappingsResponseDto})
+  @ApiQuery({name: 'status', required: false, enum: ProductStatus})
+  @ApiResponse({status: 200, type: PaginatedProductsResponseDto})
   async list(
-    @CurrentOrganizationId() organizationId: string,
-    @Query() filters: ListMappingsDto,
-  ): Promise<PaginatedMappingsResponseDto> {
-    return this.queryBus.execute(new ListMappingsQuery(organizationId, filters));
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @Query() filters: ListProductsDto,
+  ): Promise<PaginatedProductsResponseDto> {
+    return this.queryBus.execute(new ListProductsQuery(tenantId, filters));
   }
 
-  @Get(':id')
+  @Get(':id/products/:productId')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions({scopes: [Scopes.PRODUCTS]})
-  @ApiOperation({summary: 'Get mapping by ID'})
-  @ApiParam({name: 'id', description: 'Mapping ID'})
-  @ApiResponse({status: 200, type: ProductMappingDetailResponseDto})
-  @ApiResponse({status: 404, description: 'Mapping not found'})
+  @ApiOperation({summary: 'Get product by ID'})
+  @ApiParam({name: 'productId', description: 'Product ID'})
+  @ApiResponse({status: 200, type: ProductDetailResponseDto})
+  @ApiResponse({status: 404, description: 'Product not found'})
   async getById(
-    @CurrentOrganizationId() organizationId: string,
-    @Param('id') id: string,
-  ): Promise<ProductMappingDetailResponseDto> {
-    return this.queryBus.execute(new GetMappingByIdQuery(id, organizationId));
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+  ): Promise<ProductDetailResponseDto> {
+    return this.queryBus.execute(new GetProductByIdQuery(productId, tenantId));
   }
 
-  @Patch(':id/confirm')
+  @Patch(':id/products/:productId/publish')
+  @RequirePermission('products.write')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions({scopes: [Scopes.PRODUCTS]})
-  @ApiOperation({summary: 'Confirm a mapping classification'})
-  @ApiResponse({status: 200, type: ProductMappingResponseDto})
-  async confirm(
-    @CurrentOrganizationId() organizationId: string,
-    @CurrentIdentity() identity: IJwtPayload,
-    @Param('id') id: string,
-    @Body() dto: ConfirmMappingDto,
-  ): Promise<ProductMappingResponseDto> {
-    await this.commandBus.execute(new ConfirmMappingCommand(organizationId, id, identity.sub, dto));
-    return this.queryBus.execute(new GetMappingByIdQuery(id, organizationId));
+  @ApiOperation({summary: 'Publish a product'})
+  @ApiResponse({status: 200, type: ProductResponseDto})
+  async publish(
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+    @CurrentIdentity() identity: AuthenticatedIdentity,
+    @Body() dto: PublishProductDto,
+  ): Promise<ProductResponseDto> {
+    await this.commandBus.execute(
+      new PublishProductCommand(tenantId, productId, identity.userId, dto),
+    );
+    return this.queryBus.execute(new GetProductByIdQuery(productId, tenantId));
   }
 }
 ```
@@ -119,13 +114,14 @@ import {
   MaxLength,
   IsOptional,
   IsNumber,
+  IsInt,
   Min,
   Max,
   IsIn,
 } from 'class-validator';
 
-export class CreateMappingDto {
-  @ApiProperty({description: 'Product name', example: 'Laptop HP ProBook', maxLength: 500})
+export class CreateProductDto {
+  @ApiProperty({description: 'Product name', example: 'Laptop 14 pulgadas', maxLength: 500})
   @IsNotEmpty()
   @IsString()
   @MaxLength(500)
@@ -153,57 +149,61 @@ export class CreateMappingDto {
 
 ## Response DTO
 
+Inicializa campos mediante constructor/factory o asignación definida (`!`) cuando el mapper la garantice, conforme a `strictPropertyInitialization`. Swagger documenta; no valida ni filtra campos de salida por sí solo.
+
 ```typescript
 import {ApiProperty, ApiPropertyOptional} from '@nestjs/swagger';
 
-export class ProductMappingResponseDto {
-  @ApiProperty({description: 'Mapping ID', example: 'uuid-here'})
+export class ProductResponseDto {
+  @ApiProperty({description: 'Product ID', example: '3f2b8c1e-0000-4000-8000-000000000000'})
   id: string;
 
   @ApiProperty({description: 'Product name'})
   productName: string;
 
-  @ApiPropertyOptional({description: 'SAT product code'})
-  satProductCode: string | null;
+  @ApiPropertyOptional({description: 'Product SKU'})
+  sku: string | null;
 
   @ApiProperty({
-    description: 'Mapping status',
-    enum: ['pending', 'classified', 'confirmed', 'rejected'],
+    description: 'Product status',
+    enum: ['draft', 'published', 'archived'],
   })
   status: string;
 
-  @ApiPropertyOptional({description: 'Classification confidence', minimum: 0, maximum: 1})
-  confidence: number | null;
+  @ApiPropertyOptional({description: 'Unit price', minimum: 0})
+  price: number | null;
 
   @ApiProperty({description: 'Created at'})
   createdAt: Date;
 }
 
 // Extended response with more detail
-export class ProductMappingDetailResponseDto extends ProductMappingResponseDto {
-  @ApiPropertyOptional({description: 'SAT product description'})
-  satProductDescription: string | null;
+export class ProductDetailResponseDto extends ProductResponseDto {
+  @ApiPropertyOptional({description: 'Product description'})
+  description: string | null;
 
-  @ApiPropertyOptional({type: [AlternativeCodeDto]})
-  alternativeCodes: AlternativeCodeDto[] | null;
+  @ApiPropertyOptional({type: [ProductVariantDto]})
+  variants: ProductVariantDto[] | null;
 }
 ```
 
 ## Pagination DTO
+
+Importa `Type` de `class-transformer`, `IsInt`/`Min`/`Max` de `class-validator` y los decoradores Swagger usados. Valores enteros y límites se validan también en callers internos cuando corresponda.
 
 ```typescript
 export class PaginationDto {
   @ApiPropertyOptional({default: 1, minimum: 1})
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsInt()
   @Min(1)
   page?: number = 1;
 
   @ApiPropertyOptional({default: 20, minimum: 1, maximum: 100})
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsInt()
   @Min(1)
   @Max(100)
   limit?: number = 20;
@@ -219,7 +219,7 @@ import {ApplicationModule} from '../../application/application.module';
 
 @Module({
   imports: [CqrsModule, ApplicationModule],
-  controllers: [ProductMappingsController, SatCatalogController],
+  controllers: [ProductController, CategoryController],
 })
 export class ControllersModule {}
 ```
@@ -228,7 +228,7 @@ export class ControllersModule {}
 
 ```typescript
 import {Module} from '@nestjs/common';
-import {ControllersModule} from './rest/controllers/controllers.module';
+import {ControllersModule} from './controllers/controllers.module';
 
 @Module({
   imports: [ControllersModule],

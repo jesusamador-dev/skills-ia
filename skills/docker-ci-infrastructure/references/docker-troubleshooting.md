@@ -5,20 +5,20 @@ Guía de troubleshooting para servicios de infraestructura local.
 ## PostgreSQL no conecta
 
 ```bash
-task docker:logs          # Verificar que container está up
-task docker:restart       # Reiniciar containers
+docker compose ps         # Verificar que container está up
+docker compose restart    # Reiniciar containers
 ```
 
 Causas comunes:
 
-- Container no está corriendo → `task docker:start`
+- Container no está corriendo → `docker compose up -d`
 - Puerto 5432 ocupado por PostgreSQL local → `lsof -ti :5432 | xargs kill`
 - DATABASE_URL mal configurada → verificar `env/.env.local`
 
 ## Prisma Client desactualizado
 
 ```bash
-task db:generate          # Regenerar client
+npx prisma generate     # Regenerar client
 ```
 
 Síntomas: tipos no matchean con schema, campos nuevos no aparecen en autocompletado.
@@ -26,7 +26,7 @@ Síntomas: tipos no matchean con schema, campos nuevos no aparecen en autocomple
 ## LocalStack no responde
 
 ```bash
-task docker:restart       # Reiniciar
+docker compose restart localstack   # Reiniciar
 curl http://localhost:4566/_localstack/health  # Verificar health
 ```
 
@@ -34,10 +34,10 @@ curl http://localhost:4566/_localstack/health  # Verificar health
 
 ```bash
 # Crear bucket S3
-aws --endpoint-url=http://localhost:4566 s3 mb s3://lummy-cfdis
+aws --endpoint-url=http://localhost:4566 s3 mb s3://app-files
 
 # Crear cola SQS
-aws --endpoint-url=http://localhost:4566 sqs create-queue --queue-name lummy-events
+aws --endpoint-url=http://localhost:4566 sqs create-queue --queue-name app-events
 
 # Listar recursos
 aws --endpoint-url=http://localhost:4566 s3 ls
@@ -52,19 +52,19 @@ lsof -ti :5432 | xargs kill  # Matar proceso en puerto 5432
 lsof -ti :6379 | xargs kill  # Matar proceso en puerto 6379
 ```
 
-## Saxon/Java no funciona
+## Sidecar (p. ej. Java) no funciona
 
 ```bash
-task build:java           # Rebuild Java sidecar
-java -version             # Verificar Java instalado
+docker compose build sidecar   # Rebuild del sidecar
+java -version                  # Verificar runtime instalado (si corre fuera de Docker)
 ```
 
-Síntomas: timbrado/XML generation falla, errores de process spawn.
+Síntomas: la generación o transformación delegada al sidecar falla, errores de process spawn.
 
 ## Redis no conecta
 
 ```bash
-task docker:logs          # Verificar logs de Redis
+docker compose logs redis # Verificar logs de Redis
 redis-cli ping            # Debería responder PONG
 ```
 
@@ -79,7 +79,7 @@ Causas comunes:
 Cuando nada funciona:
 
 ```bash
-task docker:fresh-start   # Clean + restart desde cero
-task db:reset             # Reset DB + seed
-task db:generate          # Regenerar Prisma Client
+docker compose down -v && docker compose up -d   # Clean + restart desde cero
+npx prisma migrate reset  # Reset DB + seed
+npx prisma generate       # Regenerar Prisma Client
 ```

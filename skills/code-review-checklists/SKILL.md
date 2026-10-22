@@ -57,7 +57,7 @@ Code review especializado para proyectos NestJS. Cubre arquitectura, DDD, rendim
 ### Top 5 Things to Check
 
 1. **Domain imports** — Does domain/ import from @nestjs/\*, @prisma/client, or infrastructure?
-2. **Tenant isolation** — Do all queries filter by organizationId?
+2. **Tenant isolation** — Do all queries filter by tenantId?
 3. **N+1 queries** — Are there DB calls inside loops?
-4. **Missing guards** — Do endpoints have all 4 guards?
+4. **Missing guards** — Do endpoints have authentication, tenant-context and permission guards?
 5. **Symbol DI** — Are interfaces injected via Symbol tokens?

@@ -1,5 +1,5 @@
 ---
-name: design-patterns
+name: gof-design-patterns
 description: Los 22 patrones de diseño GoF (creacionales, estructurales, de comportamiento) con propósito, problema, solución, estructura, cuándo usar, pros/contras y relaciones entre patrones. Usar cuando se diseñe arquitectura, se refactorice código o se necesite elegir el patrón correcto para un problema.
 ---
 
@@ -32,7 +32,7 @@ Referencia completa de los 22 patrones de diseño GoF. Basado en refactoring.gur
 | ------------- | ------------------------------------------------------ | ----------------------------------------------- |
 | **Adapter**   | Interfaz incompatible → compatible                     | Integrar librería/API con interfaz diferente    |
 | **Bridge**    | Separar abstracción de implementación                  | Extender en 2+ dimensiones independientes       |
-| **Composite** | Tratar objetos individuales y compuestos uniformemente | Estructuras de árbol (UI, filesystem, facturas) |
+| **Composite** | Tratar objetos individuales y compuestos uniformemente | Estructuras de árbol (UI, filesystem, pedidos con líneas) |
 | **Decorator** | Agregar comportamiento dinámicamente vía wrapping      | Extensión sin herencia, capas opcionales        |
 | **Facade**    | Interfaz simple para subsistema complejo               | Simplificar API de librería/framework           |
 | **Flyweight** | Compartir estado intrínseco entre muchos objetos       | Miles de objetos similares consumiendo RAM      |

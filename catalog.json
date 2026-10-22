@@ -2,17 +2,17 @@
   "skills": [
     {
       "name": "nestjs-clean-architecture",
-      "description": "Clean Architecture 4 capas, DDD, CQRS, Ports & Adapters, modulos NestJS y DI wiring",
+      "description": "Clean Architecture, DDD y CQRS en NestJS: módulos, dominio, endpoints, ports y DI wiring",
       "references": 5
     },
     {
       "name": "nestjs-testing-patterns",
-      "description": "Unit tests con Jest, mocks de puertos DI, tests de entidades/VOs, BDD con Cucumber",
+      "description": "Verificación proporcional: unit tests con Jest, mocks de puertos, fixtures y BDD con Cucumber",
       "references": 3
     },
     {
       "name": "nestjs-troubleshooting",
-      "description": "Debugging y troubleshooting: Prisma queries, DI errors, SOAP/PAC, migration conflicts",
+      "description": "Diagnóstico con evidencia: NestJS, Prisma, Jest/Cucumber, DI, guards y build",
       "references": 3
     },
     {
@@ -27,17 +27,17 @@
     },
     {
       "name": "event-driven-patterns",
-      "description": "Domain events, Transactional Outbox, workers con cron, SQS consumers, retry",
+      "description": "Domain events, Transactional Outbox, consumidores, workers, retries e idempotencia",
       "references": 2
     },
     {
       "name": "aws-integration-patterns",
-      "description": "Integracion con AWS (S3, SQS, Secrets Manager, Cognito) via ports & adapters",
+      "description": "Adapters AWS (S3, SQS, Secrets Manager, SES) vía ports & adapters",
       "references": 2
     },
     {
       "name": "prisma-database-patterns",
-      "description": "Schema design, migraciones, query optimization, soft deletes, multi-tenancy",
+      "description": "Schemas, migraciones, queries, aislamiento de tenant, transacciones y concurrencia",
       "references": 2
     },
     {
@@ -50,22 +50,22 @@
     {
       "name": "tech-lead-architect",
       "file": "tech-lead-architect.md",
-      "description": "Staff-level architect: modules, entities, VOs, commands, queries, endpoints, DI wiring"
+      "description": "Arquitecto: capacidades nuevas en NestJS (módulos, dominio, casos de uso, endpoints, ports, DI)"
     },
     {
       "name": "senior-test-engineer",
       "file": "senior-test-engineer.md",
-      "description": "Test engineer: Jest unit tests, BDD/Cucumber, mocks, test builders"
+      "description": "Test engineer: pruebas de comportamiento, regresión e integración (Jest, BDD/Cucumber)"
     },
     {
       "name": "senior-code-reviewer",
       "file": "senior-code-reviewer.md",
-      "description": "Code reviewer: architecture violations, DDD compliance, performance, security"
+      "description": "Code reviewer: corrección, arquitectura, seguridad y pruebas con evidencia; no modifica código"
     },
     {
       "name": "senior-refactoring-engineer",
       "file": "senior-refactoring-engineer.md",
-      "description": "Refactoring engineer: schema migrations, VO extraction, pattern modernization"
+      "description": "Refactoring engineer: fixes, refactors, migraciones de schema y modernización de patrones"
     }
   ]
 }

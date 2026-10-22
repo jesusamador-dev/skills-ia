@@ -21,15 +21,15 @@ Patrones de infraestructura y deployment para proyectos NestJS.
 ### Docker Commands
 
 ```bash
-task docker:start              # Start containers (detached)
-task docker:dev                # Start en watch mode
-task docker:stop               # Stop containers
-task docker:down               # Shut down + remove
-task docker:restart            # Restart
-task docker:logs               # Ver logs
-task docker:attach             # Bash en container
-task docker:fresh-start        # Clean + restart desde cero
-task docker:build:no-cache     # Rebuild sin cache
+docker compose up -d                 # Start containers (detached)
+docker compose watch                 # Start en watch mode
+docker compose stop                  # Stop containers
+docker compose down                  # Shut down + remove
+docker compose restart               # Restart
+docker compose logs -f               # Ver logs
+docker compose exec app sh           # Shell en container
+docker compose down -v && docker compose up -d   # Clean + restart desde cero
+docker compose build --no-cache      # Rebuild sin cache
 ```
 
 ### Environment Files
@@ -41,7 +41,7 @@ env/
 └── .env.test          # Variables para tests (committed)
 ```
 
-**Setup**: `task setup:env` copia `.env.mock` → `.env.local`
+**Setup**: `cp env/.env.mock env/.env.local` (o el script de setup del proyecto)
 
 ### Health Check
 
@@ -49,7 +49,7 @@ env/
 GET /health
 ```
 
-Verifica: PostgreSQL, Redis, SAT catalogs cargados.
+Verifica: base de datos, cache y dependencias críticas del servicio (p. ej. catálogos cargados).
 
 ### CI/CD Pipeline
 
@@ -58,11 +58,12 @@ Lint (ESLint/Prettier) → TypeCheck (tsc) → Test (Jest/Cucumber) → Build (N
 ```
 
 ```bash
-task lint:default        # Lint check
-task typecheck           # TypeScript check
-task test:default        # Unit tests
-task test:bdd            # BDD tests
-task ci:build            # Production build
+# Scripts típicos de package.json (ajustar al proyecto)
+npm run lint             # Lint check
+npx tsc --noEmit         # TypeScript check
+npm run test             # Unit tests
+npm run test:e2e         # E2E / BDD tests
+npm run build            # Production build
 ```
 
 ## Deep Dive (References)
@@ -70,4 +71,4 @@ task ci:build            # Production build
 | Topic                                                | File                                   |
 | ---------------------------------------------------- | -------------------------------------- |
 | Service architecture, env variables, CI/CD detail    | `references/environment-setup.md`      |
-| PostgreSQL, Redis, LocalStack, Saxon troubleshooting | `references/docker-troubleshooting.md` |
+| PostgreSQL, Redis, LocalStack y sidecars troubleshooting | `references/docker-troubleshooting.md` |

@@ -5,34 +5,34 @@
 ### Tenant Isolation
 
 ```typescript
-// ❌ Missing org filter — cross-tenant data leak!
-async findById(id: string): Promise<Invoice | null> {
-  return this.prisma.invoice.findUnique({ where: { id } });
+// ❌ Missing tenant filter — cross-tenant data leak!
+async findById(id: string): Promise<Order | null> {
+  return this.prisma.order.findUnique({ where: { id } });
 }
 
-// ✅ Always filter by organization
-async findById(id: string, organizationId: string): Promise<Invoice | null> {
-  return this.prisma.invoice.findUnique({
-    where: { id, organizationId },
+// ✅ Always filter by tenant
+async findById(id: string, tenantId: string): Promise<Order | null> {
+  return this.prisma.order.findUnique({
+    where: { id, tenantId },
   });
 }
 ```
 
 ### Check ALL Queries
 
-- [ ] Every `findMany` includes `organizationId` in `where`
-- [ ] Every `findUnique` validates `organizationId` matches
-- [ ] Every `update` includes `organizationId` in `where`
-- [ ] Every `delete` includes `organizationId` in `where`
-- [ ] Raw SQL queries parameterize `organizationId`
+- [ ] Every `findMany` includes `tenantId` in `where`
+- [ ] Every `findUnique` validates `tenantId` matches
+- [ ] Every `update` includes `tenantId` in `where`
+- [ ] Every `delete` includes `tenantId` in `where`
+- [ ] Raw SQL queries parameterize `tenantId`
 
 ### Handler-Level Validation
 
 ```typescript
-// ✅ Verify entity belongs to requesting org
-const mapping = await this.repo.findById(query.mappingId);
-if (!mapping || mapping.organizationId !== query.organizationId) {
-  throw ClassificationError.productNotFound(query.mappingId);
+// ✅ Verify entity belongs to requesting tenant
+const product = await this.repo.findById(query.productId);
+if (!product || product.tenantId !== query.tenantId) {
+  throw ProductError.notFound(query.productId);
 }
 ```
 
@@ -43,13 +43,13 @@ if (!mapping || mapping.organizationId !== query.organizationId) {
 ```typescript
 // ❌ No length limit — payload abuse
 @IsString()
-productName: string;
+name: string;
 
 // ✅ Bounded input
 @IsString()
 @MaxLength(500)
 @IsNotEmpty()
-productName!: string;
+name!: string;
 ```
 
 ### Required Decorators
@@ -84,9 +84,9 @@ const result = await this.prisma.product.findMany({
 
 ### Guards
 
-- [ ] All controllers have `@UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard, OriginGuard)`
-- [ ] All endpoints have `@RequirePermissions({ scopes: [...] })`
-- [ ] Public endpoints explicitly marked with `@Public()` decorator
+- [ ] All controllers have `@UseGuards(JwtAuthGuard, TenantContextGuard, PermissionsGuard)` (o los guards equivalentes del proyecto)
+- [ ] All endpoints declare the permission/role they require (decorador propio del proyecto)
+- [ ] Public endpoints explicitly marked with `@Public()` decorator (o equivalente)
 - [ ] No endpoints accidentally bypassing auth
 
 ### Permission Scopes
@@ -94,7 +94,7 @@ const result = await this.prisma.product.findMany({
 - [ ] Read operations use read scope
 - [ ] Write operations use write scope
 - [ ] Delete operations use delete/admin scope
-- [ ] Sensitive operations (certificates, billing) use elevated scopes
+- [ ] Sensitive operations (credentials, billing) use elevated scopes
 
 ## Data Exposure (WARNING)
 
@@ -103,17 +103,17 @@ const result = await this.prisma.product.findMany({
 ```typescript
 // ❌ Exposing internal/sensitive data
 return {
-  ...invoice.toPrimitives(),
-  csdPrivateKey: invoice.csdPrivateKey, // NEVER expose!
-  internalNotes: invoice.internalNotes,
+  ...order.toPrimitives(),
+  apiSecret: order.apiSecret, // NEVER expose!
+  internalNotes: order.internalNotes,
 };
 
 // ✅ Explicit response DTO
 return {
-  id: invoice.id,
-  folio: invoice.folio,
-  total: invoice.total,
-  status: invoice.status,
+  id: order.id,
+  number: order.number,
+  total: order.total,
+  status: order.status,
 };
 ```
 
@@ -124,17 +124,17 @@ return {
 throw new Error(`Prisma query failed: ${error.message}`);
 
 // ✅ Domain error without internals
-throw ClassificationError.productNotFound(id);
+throw ProductError.notFound(id);
 ```
 
 ### Logging
 
 ```typescript
 // ❌ PII in logs
-this.logger.log(`Processing invoice for RFC ${rfc}, email ${email}`);
+this.logger.log(`Processing order for customer ${name}, email ${email}`);
 
 // ✅ Minimal context
-this.logger.log(`Processing invoice ${invoiceId} for org ${orgId}`);
+this.logger.log(`Processing order ${orderId} for tenant ${tenantId}`);
 ```
 
 ## API Security (WARNING)
@@ -144,4 +144,4 @@ this.logger.log(`Processing invoice ${invoiceId} for org ${orgId}`);
 - [ ] Helmet enabled for security headers
 - [ ] No sensitive data in URL query parameters
 - [ ] File upload size limits configured
-- [ ] API keys rotated regularly (Secrets Manager)
+- [ ] API keys rotated regularly (gestor de secretos)

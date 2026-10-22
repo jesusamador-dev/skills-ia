@@ -1,12 +1,14 @@
 # Domain Tests Patterns
 
+Ejemplos ilustrativos: usa entidades/VOs, factories e ids válidos del BC real. Para errores comprueba tipo/código y estado preservado, no solo un `toThrow()` amplio. Fija reloj si el comportamiento depende de tiempo; evita tests que solo repitan campos o getters sin una invariante. Incluye límites, NaN/infinito cuando aplique, rehidratación sin efectos y mutación de entradas/salidas para VOs con props anidadas.
+
 ## Entity Tests
 
 ```typescript
-describe('ProductMapping', () => {
-  const createValidMapping = (overrides: Partial<CreateProductMappingParameters> = {}) => {
-    return ProductMapping.create({
-      organizationId: 'org-1',
+describe('MyEntity', () => {
+  const createValidMapping = (overrides: Partial<CreateMyEntityParameters> = {}) => {
+    return MyEntity.create({
+      tenantId: 'org-1',
       productName: 'Laptop HP ProBook',
       externalId: 'SKU-001',
       source: ExternalSource.create('API'),
@@ -18,7 +20,7 @@ describe('ProductMapping', () => {
     it('should create with pending status', () => {
       const mapping = createValidMapping();
       expect(mapping.status).toBe('pending');
-      expect(mapping.organizationId).toBe('org-1');
+      expect(mapping.tenantId).toBe('org-1');
       expect(mapping.productName).toBe('Laptop HP ProBook');
     });
 
@@ -62,7 +64,7 @@ describe('ProductMapping', () => {
     it('should serialize and deserialize consistently', () => {
       const original = createValidMapping();
       const primitives = original.toPrimitives();
-      const restored = ProductMapping.fromPrimitives(primitives);
+      const restored = MyEntity.fromPrimitives(primitives);
       expect(restored.toPrimitives()).toEqual(primitives);
     });
 
@@ -71,7 +73,7 @@ describe('ProductMapping', () => {
       const primitives = mapping.toPrimitives();
 
       expect(primitives).toHaveProperty('id');
-      expect(primitives).toHaveProperty('organizationId', 'org-1');
+      expect(primitives).toHaveProperty('tenantId', 'org-1');
       expect(primitives).toHaveProperty('productName', 'Laptop HP ProBook');
       expect(primitives).toHaveProperty('status', 'pending');
     });
@@ -131,15 +133,15 @@ describe('MappingConfidence', () => {
 ## Domain Error Tests
 
 ```typescript
-describe('ClassificationError', () => {
+describe('MyDomainError', () => {
   it('should create productNotFound error', () => {
-    const error = ClassificationError.productNotFound('mapping-123');
+    const error = MyDomainError.productNotFound('mapping-123');
     expect(error.message).toContain('mapping-123');
     expect(error.code).toBe('CLASSIFICATION_ERROR');
   });
 
   it('should be instance of DomainError', () => {
-    const error = ClassificationError.noCandidatesFound('Laptop');
+    const error = MyDomainError.noCandidatesFound('Laptop');
     expect(error).toBeInstanceOf(DomainError);
   });
 });
@@ -148,18 +150,18 @@ describe('ClassificationError', () => {
 ## Domain Service Tests
 
 ```typescript
-describe('FolioAllocationService', () => {
-  let service: FolioAllocationService;
+describe('SequenceAllocationService', () => {
+  let service: SequenceAllocationService;
 
   beforeEach(() => {
-    service = new FolioAllocationService();
+    service = new SequenceAllocationService();
   });
 
-  it('should allocate next folio number', () => {
-    const sequence = DocumentSequence.create({serie: 'A', lastNumber: 100});
-    const folio = service.allocateNext(sequence);
-    expect(folio.number).toBe(101);
-    expect(folio.serie).toBe('A');
+  it('should allocate next code number', () => {
+    const sequence = SequenceGenerator.create({serie: 'A', lastNumber: 100});
+    const code = service.allocateNext(sequence);
+    expect(code.number).toBe(101);
+    expect(code.serie).toBe('A');
   });
 });
 ```
@@ -170,16 +172,16 @@ Keep test helpers simple and close to tests:
 
 ```typescript
 // Helper function at top of test file
-const createTestMapping = (overrides: Partial<ProductMappingPrimitives> = {}): ProductMapping => {
-  return ProductMapping.fromPrimitives({
-    id: 'test-id',
-    organizationId: 'org-1',
+const createTestMapping = (overrides: Partial<MyEntityPrimitives> = {}): MyEntity => {
+  return MyEntity.fromPrimitives({
+    id: '00000000-0000-4000-8000-000000000001',
+    tenantId: 'org-1',
     productName: 'Test Product',
     status: 'pending',
     satProductCode: null,
     confidence: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     ...overrides,
   });
 };

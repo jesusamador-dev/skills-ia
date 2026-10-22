@@ -1,126 +1,24 @@
 # NestJS Debugging
 
-Stack: NestJS 11 + Fastify 5, SWC compiler, `@nestjs/cqrs`. Guards requeridos en todos los endpoints.
+Stack: NestJS 11 + Fastify 5, `@nestjs/cqrs`. El build usa el compilador por defecto de Nest (tsc), que sí verifica tipos.
 
 ---
 
-## Common DI Errors
+## DI Errors (índice rápido)
 
-### "Nest can't resolve dependencies of X (?)"
+- **"Nest can't resolve dependencies of X (?)"** — el `?` marca la posición del constructor sin resolver. Checklist: ¿provider en `providers[]`? ¿en `exports[]` del módulo fuente? ¿módulo fuente en `imports[]` del consumidor? ¿`@Inject(TOKEN)` presente y el Symbol importado del MISMO archivo (el port) en ambos lados?
+- **Dependencia circular** ("A circular dependency has been detected") — trazar el ciclo y revisar ownership/ports entre contextos; extraer solo conceptos realmente compartidos. `forwardRef()` no corrige un ciclo de responsabilidades.
 
-El `?` indica qué posición del constructor no pudo resolverse.
-
-**Causas y checklist**:
-
-1. **Provider no registrado en el módulo**
-
-   ```typescript
-   // infrastructure.module.ts — ¿está en providers[]?
-   @Module({
-     providers: [
-       { provide: PRODUCT_MAPPING_REPOSITORY, useClass: PrismaProductMappingRepository },
-     ],
-     exports: [PRODUCT_MAPPING_REPOSITORY], // ¿está en exports[]?
-   })
-   ```
-
-2. **Módulo fuente no importado en el módulo consumidor**
-
-   ```typescript
-   // application.module.ts — ¿importa InfrastructureModule?
-   @Module({
-     imports: [CqrsModule, InfrastructureModule], // InfrastructureModule debe estar aquí
-     providers: [CreateMappingHandler],
-   })
-   ```
-
-3. **Token Symbol incorrecto** — el `provide:` y el `@Inject()` deben referenciar el MISMO Symbol.
-
-   ```typescript
-   // Mal — importando Symbol de lugar diferente o creando uno nuevo
-   export const PRODUCT_MAPPING_REPOSITORY = Symbol('PRODUCT_MAPPING_REPOSITORY'); // en el port
-
-   // Bien — importar siempre del port
-   import { PRODUCT_MAPPING_REPOSITORY } from '@/products/domain/ports/repositories/product-mapping.repository';
-
-   @Inject(PRODUCT_MAPPING_REPOSITORY) // mismo Symbol, misma referencia
-   private readonly repo: ProductMappingRepository
-   ```
-
-4. **Falta `@Inject(TOKEN)` para interfaces**
-
-   ```typescript
-   // Mal — NestJS no puede inferir el token para un interface/Symbol
-   constructor(private readonly repo: ProductMappingRepository) {} // ERROR
-
-   // Bien
-   constructor(
-     @Inject(PRODUCT_MAPPING_REPOSITORY)
-     private readonly repo: ProductMappingRepository,
-   ) {}
-   ```
-
-### "Cannot read properties of undefined (reading 'X')" en constructor o método
-
-**Causa más común**: Dependencia circular — dos módulos se importan mutuamente.
-
-**Detectar**:
-
-```bash
-# NestJS imprime el grafo de dependencias en el error al iniciar
-# Buscar: "A circular dependency has been detected"
-```
-
-**Fix con `forwardRef()`**:
+### DI Config Pattern (sugerido)
 
 ```typescript
-// module-a.module.ts
-@Module({
-  imports: [forwardRef(() => ModuleBModule)],
-})
-export class ModuleAModule {}
-
-// module-b.module.ts
-@Module({
-  imports: [forwardRef(() => ModuleAModule)],
-})
-export class ModuleBModule {}
-
-// En el provider que tiene dependencia circular
-constructor(
-  @Inject(forwardRef(() => ServiceB))
-  private readonly serviceB: ServiceB,
-) {}
-```
-
-**Alternativa preferida**: Extraer la dependencia compartida a un módulo `Shared` o `Core` para romper el ciclo.
-
----
-
-## Module Wiring Issues
-
-### Provider registrado pero no encontrado
-
-Checklist en orden:
-
-```
-1. ¿Está en providers[] del módulo que lo declara?
-2. ¿Está en exports[] del módulo que lo declara?
-3. ¿El módulo que lo declara está en imports[] del módulo consumidor?
-4. ¿El token (Symbol/Class) es exactamente el mismo objeto en ambos lados?
-5. ¿El módulo consumidor re-exporta el provider si otros módulos lo necesitan?
-```
-
-### DI Config Pattern del Proyecto
-
-```typescript
-// infrastructure/config/dependency.config.ts — patrón establecido
+// infrastructure/config/dependency.config.ts — patrón sugerido
 export const repositoryProviders: Provider[] = [
-  {provide: PRODUCT_MAPPING_REPOSITORY, useClass: PrismaProductMappingRepository},
+  {provide: MY_ENTITY_REPOSITORY, useClass: PrismaMyEntityRepository},
 ];
 
 export const gatewayProviders: Provider[] = [
-  {provide: AI_CLASSIFICATION_GATEWAY, useClass: GeminiClassificationGateway},
+  {provide: PAYMENT_GATEWAY, useClass: StripePaymentGateway},
 ];
 
 export const allInfrastructureProviders: Provider[] = [...repositoryProviders, ...gatewayProviders];
@@ -139,183 +37,57 @@ Si un nuevo provider no es encontrado, verificar que fue agregado a `allInfrastr
 
 ## Guard Issues
 
-### Orden de Guards (OBLIGATORIO)
+### Modelo de guards: GLOBALES vía APP_GUARD
+
+Si el proyecto adopta este modelo, los guards no se declaran por controller sino una sola vez en el módulo raíz:
 
 ```typescript
-@UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard, OriginGuard)
+// app.module.ts
+providers: [
+  {provide: APP_GUARD, useClass: JwtAuthGuard},
+  {provide: APP_GUARD, useClass: PermissionsGuard},
+  // ... los guards globales del proyecto, en orden
+],
 ```
 
-El orden importa: cada guard tiene acceso al contexto del anterior.
-
-- `JwtAuthGuard` → valida JWT, attachea `user` al request
-- `OrganizationContextGuard` → lee `organizationId` del JWT, lo attachea
-- `PermissionsGuard` → lee scopes del user + decoradores `@RequirePermissions`
-- `OriginGuard` → valida el origen del request
-
-**Síntoma de orden incorrecto**: `OrganizationContextGuard` falla con "user undefined" si `JwtAuthGuard` no fue primero.
-
-### Guard retorna 403 inesperado
+El comportamiento de auth y permisos por endpoint se controla con **decoradores**:
 
 ```typescript
-// Verificar que el scope en @RequirePermissions coincide con Scopes.*
-@RequirePermissions({ scopes: [Scopes.PRODUCTS] }) // 'products:full-access'
-
-// Verificar que el endpoint no está detrás de un scope equivocado
-// Ver: src/shared/domain/constants/ para los valores exactos de Scopes
+@Public()                  // endpoint sin auth (health, webhooks públicos)
+@Permissions('orders.write') // decorador de permisos del proyecto (nombre ilustrativo)
 ```
 
-### Endpoint Público
+No uses `@UseGuards()` para reemplazar guards globales de auth o autorización. Se admite solo como complemento explícito (por ejemplo, rate limiting) cuando el guard sea DI-safe y esté correctamente registrado.
 
-```typescript
-import { Public } from '@shared/presentation/decorators/public.decorator';
+### 401/403 inesperado — checklist
 
-@Public()
-@Get('health')
-async healthCheck() { ... }
-```
-
-### Skip Organization Context (onboarding, setup inicial)
-
-```typescript
-import { SkipOrganizationContext } from '@shared/presentation/decorators/skip-organization-context.decorator';
-
-@SkipOrganizationContext()
-@Post('setup')
-async setup() { ... }
-```
+1. ¿El contrato requiere autenticación y llegan credenciales válidas? No añadas `@Public()` para silenciar un 401; verifica que el endpoint deba ser público y preserve autenticación propia de webhook si aplica.
+2. ¿El decorador de rol/permisos/tenant del endpoint coincide con el usuario del request?
+3. ¿Hay un `@UseGuards()` local? Verificar que sea una excepción DI-safe y que no duplique un guard global.
+4. El orden de los `APP_GUARD` en el módulo raíz importa (p. ej. auth primero, luego tenant si aplica, luego rol): si un guard depende de contexto de otro, el proveedor debe ir después.
 
 ---
 
 ## Fastify-Specific Gotchas
 
-### Request y Response Types
-
 ```typescript
-// CORRECTO — importar de fastify, no de express
+// Importar tipos de fastify, no de express
 import {FastifyRequest} from 'fastify/types/request';
 import {FastifyReply} from 'fastify/types/reply';
-
-// En filtros y interceptors
-const request = httpContext.getRequest<FastifyRequest>();
-const response = httpContext.getResponse<FastifyReply>();
 
 // request.originalUrl puede ser undefined en Fastify — siempre usar fallback
 const path = request.originalUrl || request.url;
 ```
 
-### Body Parsing
-
-Fastify parsea JSON automáticamente. Para `multipart/form-data` (subida de archivos):
-
-```typescript
-// Usar @fastify/multipart (ya instalado como dependencia)
-// El módulo está configurado en el bootstrap de la aplicación
-// En el controller, acceder via request nativo:
-const data = await request.file(); // FastifyRequest con multipart
-```
-
-### Cookies
-
-```typescript
-// Fastify necesita @fastify/cookie registrado
-// NO usar @Req() con métodos de Express para cookies
-// Usar el plugin de NestJS para Fastify
-```
-
-### `@Body()` con Fastify
-
-Si `@Body()` retorna `undefined`:
-
-- Verificar que el `Content-Type: application/json` header está en el request
-- Fastify es estricto con el content-type
-- En tests con `supertest`, agregar `.set('Content-Type', 'application/json')`
-
----
-
-## Debugging Tips
-
-### Logger por Clase (patrón del proyecto)
-
-```typescript
-// SIEMPRE una instancia del Logger por clase, con el nombre de la clase
-private readonly logger = new Logger(CreateMappingHandler.name);
-
-// Niveles según severidad:
-this.logger.error('Fallo crítico', error.stack);      // Infra failures
-this.logger.warn('Situación inesperada pero manejada'); // DomainErrors
-this.logger.log('Evento de negocio normal');            // Estado normal
-this.logger.debug('Info detallada para dev');           // Solo en desarrollo
-this.logger.verbose('Datos muy granulares');            // Params, payloads
-```
-
-### Verbose NestJS Startup
-
-```bash
-# Ver todo el proceso de bootstrap y resolución de módulos
-DEBUG=* node dist/main.js
-
-# O con ts-node en dev
-DEBUG=* pnpm start:dev
-```
-
-### Node Debugger (inspector)
-
-```bash
-# Arrancar con inspector
-node --inspect dist/main.js
-
-# O en dev con ts-node
-node --inspect -r ts-node/register -r tsconfig-paths/register src/main.ts
-```
-
-Luego conectar Chrome DevTools en `chrome://inspect` o VS Code debugger.
-
-### SWC Compiler (nest-cli.json)
-
-El proyecto usa SWC (`"builder": "swc"`) en lugar de `tsc`. SWC es más rápido pero:
-
-- No ejecuta type-checking durante el build
-- Para verificar tipos: `pnpm tsc --noEmit`
-- Los errores de tipo no detienen el build SWC — pueden silenciarse si no se corre el type-check
-
-```bash
-# Type check manual sin compilar
-pnpm tsc --noEmit
-
-# Build completo con type check
-pnpm build && pnpm tsc --noEmit
-```
+- **Body `undefined`**: Fastify es estricto con `Content-Type: application/json` — en tests HTTP, setear el header explícitamente.
+- **Multipart**: usar `@fastify/multipart` y `await request.file()` en el request nativo; no APIs de Express.
 
 ---
 
 ## CQRS Debugging
 
-### Handler no registrado
-
-```
-Error: Command handler for "CreateMappingCommand" not found
-```
-
-**Fix**: El handler debe estar en `providers[]` del `ApplicationModule`, y `CqrsModule` debe estar en `imports[]`.
-
-```typescript
-// application.module.ts
-@Module({
-  imports: [CqrsModule, InfrastructureModule],
-  providers: [
-    CreateMappingHandler,  // ¿Está aquí?
-    // ...
-  ],
-})
-```
-
-### CommandBus/QueryBus no ejecuta
-
-Si `commandBus.execute(...)` no llama al handler:
-
-1. Verificar que el handler tiene el decorador correcto: `@CommandHandler(CreateMappingCommand)`
-2. Verificar que el `Command` importado en el handler es la misma clase (no una copia)
-3. Verificar que el módulo con el handler está importado en el módulo raíz
+- **"Command handler for X not found"** → el handler debe estar en `providers[]` del módulo de aplicación con `CqrsModule` en `imports[]`, y ese módulo importado en el árbol raíz.
+- **`commandBus.execute()` no llama al handler** → verificar `@CommandHandler(XxxCommand)` y que la clase Command importada en handler y caller es la misma (no una copia local).
 
 ---
 
@@ -330,10 +102,10 @@ Si `commandBus.execute(...)` no llama al handler:
 ```typescript
 // Mal — error perdido en promesa no awaited
 someAsyncOp().then(() => {
-  throw new MappingNotFoundError(id); // PERDIDO
+  throw new OrderNotFoundError(id); // PERDIDO
 });
 
 // Bien
 await someAsyncOp();
-throw new MappingNotFoundError(id);
+throw new OrderNotFoundError(id);
 ```

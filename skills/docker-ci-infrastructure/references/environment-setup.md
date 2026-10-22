@@ -11,7 +11,7 @@ env/
 └── .env.test          # Variables para tests (committed)
 ```
 
-**Setup**: `task setup:env` copia `.env.mock` → `.env.local`
+**Setup**: `cp env/.env.mock env/.env.local` (o el script de setup del proyecto)
 
 ## Key Environment Variables
 
@@ -21,13 +21,13 @@ env/
 | `REDIS_URL`               | Redis connection          | `redis://localhost:6379`                   |
 | `AWS_ENDPOINT`            | LocalStack URL (dev)      | `http://localhost:4566`                    |
 | `AWS_REGION`              | AWS region                | `us-east-1`                                |
-| `S3_BUCKET_CFDIS`         | Bucket para XMLs          | `lummy-cfdis`                              |
-| `SQS_QUEUE_EVENTS`        | Cola de domain events     | `lummy-events`                             |
-| `COGNITO_USER_POOL_ID`    | Cognito pool              | `us-east-1_xxxxx`                          |
-| `STRIPE_SECRET_KEY`       | Stripe API key            | `sk_test_...`                              |
-| `STRIPE_WEBHOOK_SECRET`   | Stripe webhook signing    | `whsec_...`                                |
-| `PAC_URL`                 | SW SmartWeb SOAP endpoint | `https://services.test.sw.com.mx/`         |
-| `INTERNAL_REQUEST_SECRET` | Secret para OriginGuard   | (random string)                            |
+| `S3_BUCKET_FILES`         | Bucket para archivos      | `app-files`                                |
+| `SQS_QUEUE_EVENTS`        | Cola de domain events     | `app-events`                               |
+| `AUTH_ISSUER_URL`         | Proveedor de identidad    | `https://idp.example.com/`                 |
+| `PAYMENT_PROVIDER_API_KEY` | API key del proveedor externo | `sk_test_...`                         |
+| `PAYMENT_WEBHOOK_SECRET`  | Firma de webhooks entrantes | (random string)                          |
+| `EXTERNAL_API_URL`        | Endpoint de API de terceros | `https://sandbox.provider.example/`      |
+| `INTERNAL_REQUEST_SECRET` | Secret para validar llamadas internas | (random string)                |
 
 ## Service Architecture (Local)
 
@@ -48,8 +48,8 @@ env/
               │   NestJS App    │
               │   :3000         │
               │                 │
-              │  Saxon Sidecar  │
-              │  (Java process) │
+              │ Sidecar (opc.)  │
+              │ proceso aparte  │
               └─────────────────┘
 ```
 
@@ -63,14 +63,14 @@ env/
 └──────────┘    └──────────┘    └──────────┘    └──────────┘
 ```
 
-CI Commands:
+CI Commands (scripts típicos de package.json, ajustar al proyecto):
 
 ```bash
-task lint:default        # Lint check
-task typecheck           # TypeScript check
-task test:default        # Unit tests
-task test:bdd            # BDD tests
-task ci:build            # Production build
+npm run lint             # Lint check
+npx tsc --noEmit         # TypeScript check
+npm run test             # Unit tests
+npm run test:e2e         # E2E / BDD tests
+npm run build            # Production build
 ```
 
 ## Health Check
@@ -79,4 +79,4 @@ task ci:build            # Production build
 GET /health
 ```
 
-Verifica: PostgreSQL, Redis, SAT catalogs cargados.
+Verifica: base de datos, cache y dependencias críticas del servicio (p. ej. catálogos cargados).

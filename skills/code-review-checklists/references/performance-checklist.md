@@ -18,13 +18,13 @@ const items = await this.repo.findByIds(ids); // 1 query
 
 ```typescript
 // ❌ Unbounded query — could return millions
-const all = await this.prisma.invoice.findMany({
-  where: {organizationId},
+const all = await this.prisma.order.findMany({
+  where: {tenantId},
 });
 
 // ✅ Always paginate
-const page = await this.prisma.invoice.findMany({
-  where: {organizationId},
+const page = await this.prisma.order.findMany({
+  where: {tenantId},
   skip: (page - 1) * limit,
   take: limit,
   orderBy: {createdAt: 'desc'},
@@ -35,21 +35,21 @@ const page = await this.prisma.invoice.findMany({
 
 ```typescript
 // ❌ Fetching all columns when only need count
-const items = await this.prisma.invoice.findMany({where: {status: 'active'}});
+const items = await this.prisma.order.findMany({where: {status: 'active'}});
 return items.length;
 
 // ✅ Use count
-const count = await this.prisma.invoice.count({where: {status: 'active'}});
+const count = await this.prisma.order.count({where: {status: 'active'}});
 ```
 
 ### Select Only What You Need
 
 ```typescript
 // ❌ Full entity when only need ID and status
-const invoices = await this.prisma.invoice.findMany({ where: { ... } });
+const orders = await this.prisma.order.findMany({ where: { ... } });
 
 // ✅ Select specific fields
-const invoices = await this.prisma.invoice.findMany({
+const orders = await this.prisma.order.findMany({
   where: { ... },
   select: { id: true, status: true },
 });
@@ -59,14 +59,14 @@ const invoices = await this.prisma.invoice.findMany({
 
 Check `schema.prisma` for composite indexes on:
 
-- Frequently filtered fields: `organizationId + status`
-- Pagination sort fields: `organizationId + createdAt`
-- Unique constraints: `organizationId + externalId`
+- Frequently filtered fields: `tenantId + status`
+- Pagination sort fields: `tenantId + createdAt`
+- Unique constraints: `tenantId + externalId`
 
 ```prisma
-@@index([organizationId, status])
-@@index([organizationId, createdAt(sort: Desc)])
-@@unique([organizationId, externalId])
+@@index([tenantId, status])
+@@index([tenantId, createdAt(sort: Desc)])
+@@unique([tenantId, externalId])
 ```
 
 ## Async Operations (WARNING)
@@ -94,7 +94,7 @@ const [user, org, plan] = await Promise.all([
 await this.notificationService.send(notification); // blocks response
 
 // ✅ Explicit fire-and-forget via event/queue
-await this.outboxRepo.save(new NotificationEvent(notification)); // async via SQS
+await this.outboxRepo.save(new NotificationEvent(notification)); // processed asynchronously by a queue/worker
 ```
 
 ## Memory (WARNING)
@@ -103,25 +103,25 @@ await this.outboxRepo.save(new NotificationEvent(notification)); // async via SQ
 
 ```typescript
 // ❌ Loading all records into memory
-const allMappings = await this.repo.findAll(orgId);
-const filtered = allMappings.filter(m => m.status === 'pending');
+const allItems = await this.repo.findAll(tenantId);
+const filtered = allItems.filter(i => i.status === 'pending');
 
 // ✅ Filter at DB level
-const pending = await this.repo.findByStatus(orgId, 'pending', {page, limit});
+const pending = await this.repo.findByStatus(tenantId, 'pending', {page, limit});
 ```
 
 ### Large Response Bodies
 
 ```typescript
 // ❌ Returning full entities with all relations
-return invoices.map(i => i.toPrimitives()); // includes items, taxes, payments...
+return orders.map(o => o.toPrimitives()); // includes items, taxes, payments...
 
 // ✅ Return summary DTOs for list endpoints
-return invoices.map(i => ({
-  id: i.id,
-  folio: i.folio,
-  total: i.total,
-  status: i.status,
+return orders.map(o => ({
+  id: o.id,
+  number: o.number,
+  total: o.total,
+  status: o.status,
 }));
 ```
 
@@ -130,15 +130,15 @@ return invoices.map(i => ({
 ```typescript
 // ❌ Individual inserts in loop
 for (const item of items) {
-  await this.prisma.invoiceItem.create({data: item});
+  await this.prisma.orderItem.create({data: item});
 }
 
 // ✅ Batch insert
-await this.prisma.invoiceItem.createMany({data: items});
+await this.prisma.orderItem.createMany({data: items});
 
 // ✅ Batch update
-await this.prisma.productMapping.updateMany({
-  where: {id: {in: ids}, organizationId},
+await this.prisma.product.updateMany({
+  where: {id: {in: ids}, tenantId},
   data: {status: 'confirmed'},
 });
 ```
@@ -147,10 +147,10 @@ await this.prisma.productMapping.updateMany({
 
 Consider Redis caching for:
 
-- SAT catalog lookups (rarely change)
-- Organization config (changes infrequently)
+- Reference catalogs/lookup tables (rarely change)
+- Tenant config (changes infrequently)
 - User permissions (changes on role update)
-- Exchange rates (daily update)
+- Exchange rates or other external data (periodic update)
 
 Pattern:
 

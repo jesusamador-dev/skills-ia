@@ -1,11 +1,13 @@
 ---
 name: nestjs-clean-architecture
-description: Patrones de Clean Architecture de 4 capas, DDD, CQRS, Ports & Adapters, módulos NestJS y wiring de dependencias. Usar cuando se crean módulos, entidades, value objects, commands, queries, repos o gateways.
+description: Diseño, implementación, refactor y revisión de código NestJS con Clean Architecture, DDD y CQRS. Aplicar automáticamente al cambiar src/ o contratos de módulos, endpoints, dominio, ports y DI.
 ---
 
 # NestJS Clean Architecture Patterns
 
 Patrones de Clean Architecture + DDD + CQRS para proyectos NestJS.
+
+Aplicación automática conforme a las instrucciones del proyecto (`AGENTS.md`/`CLAUDE.md`). Lee solo las referencias del área afectada y contrasta las firmas/configuración con el código vigente; los ejemplos no autorizan operaciones externas.
 
 ## When to Use
 
@@ -16,6 +18,7 @@ Patrones de Clean Architecture + DDD + CQRS para proyectos NestJS.
 - Crear gateways y sus adapters
 - Wiring de DI (dependency injection) con Symbol tokens
 - Agregar endpoints REST con controllers
+- Revisar código (arquitectura, seguridad, rendimiento)
 
 ## Reference Guide
 
@@ -44,6 +47,7 @@ src/{feature}/
 ├── application/
 │   ├── commands/{action}/  # {action}.command.ts + {action}.handler.ts
 │   ├── queries/{query}/    # {query}.query.ts + {query}.handler.ts
+│   ├── dtos/               # Result/View interfaces
 │   └── application.module.ts
 ├── infrastructure/
 │   ├── adapters/
@@ -53,38 +57,55 @@ src/{feature}/
 │   └── infrastructure.module.ts
 ├── presentation/
 │   ├── dtos/request/ + response/
-│   ├── rest/controllers/
+│   ├── controllers/
 │   └── presentation.module.ts
 └── {feature}.module.ts
 ```
 
-### Key Reference Files
+### Suggested File Locations
 
-| Artifact        | Template File                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------- |
-| Entity          | `src/products/domain/entities/product-mapping.entity.ts`                                        |
-| Value Object    | `src/products/domain/value-objects/mapping-confidence.value-object.ts`                          |
-| Domain Error    | `src/products/domain/errors/classification.errors.ts`                                           |
-| Repository Port | `src/products/domain/ports/repositories/product-mapping.repository.ts`                          |
-| Prisma Repo     | `src/products/infrastructure/adapters/repositories/prisma/prisma-product-mapping.repository.ts` |
-| Command         | `src/products/application/commands/create-mapping/`                                             |
-| Query           | `src/products/application/queries/get-mapping-by-id/`                                           |
-| Controller      | `src/products/presentation/rest/controllers/product-mappings.controller.ts`                     |
-| Request DTO     | `src/products/presentation/dtos/request/create-mapping.dto.ts`                                  |
-| Response DTO    | `src/products/presentation/dtos/response/product-mapping.dto.ts`                                |
-| DI Config       | `src/products/infrastructure/config/dependency.config.ts`                                       |
-| Module Root     | `src/products/products.module.ts`                                                               |
-| Prisma Schema   | `src/shared/infrastructure/database/prisma/schema.prisma`                                       |
+Estructura sugerida (p. ej.); adáptala a las convenciones del proyecto.
+
+| Artifact        | Example Path                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| Entity          | `src/{module}/domain/entities/product.entity.ts`                                           |
+| Value Object    | `src/{module}/domain/value-objects/price.value-object.ts`                         |
+| Domain Error    | `src/{module}/domain/errors/domain.errors.ts`                                                |
+| Repository Port | `src/{module}/domain/ports/repositories/product.repository.ts`                             |
+| Prisma Repo     | `src/{module}/infrastructure/adapters/repositories/prisma/prisma-product.repository.ts`    |
+| Command         | `src/{module}/application/commands/create-product/`                                           |
+| Query           | `src/{module}/application/queries/get-product-by-id/`                                        |
+| Controller      | `src/{module}/presentation/controllers/product.controller.ts`                              |
+| Request DTO     | `src/{module}/presentation/dtos/request/create-product.dto.ts`                               |
+| Response DTO    | `src/{module}/presentation/dtos/response/product.dto.ts`                                   |
+| DI Config       | `src/{module}/infrastructure/config/dependency.config.ts`                                    |
+| Module Root     | `src/{module}/products.module.ts`                                                            |
+| Prisma Schema   | `prisma/schema/*.prisma` (un archivo por bounded context, si el proyecto usa schema multi-archivo) |
 
 ### Rules
 
-1. Domain NEVER imports from NestJS, Prisma, or infrastructure
-2. Symbol tokens for DI of interfaces, class references for concrete services
-3. Entities: private constructor + static factory (`create`, `fromPrimitives`)
-4. Value objects: immutable, validation in factory method
-5. Repos accept/return domain entities, never Prisma types
-6. Controllers use CommandBus/QueryBus only
-7. All endpoints: `@UseGuards(JwtAuthGuard, OrganizationContextGuard, PermissionsGuard, OriginGuard)`
-8. Swagger on everything: `@ApiTags`, `@ApiBearerAuth`, `@ApiOperation`, `@ApiResponse`
-9. Path aliases always: `@/module/...`, `@/shared/...`
-10. Logger per class: `new Logger(ClassName.name)`
+Reglas base que aplican siempre: domain sin imports de framework/infra, Symbol tokens para DI de ports, entidades con constructor privado + factories, VOs inmutables, repos con entidades de dominio, controllers solo CommandBus/QueryBus y logger per class. Los DTOs validan el contrato HTTP; las entidades y VOs validan sus invariantes de negocio. Los `references/` de esta skill son la profundidad de esas reglas con ejemplos de código.
+
+Comprueba además transacciones/concurrencia, datos sensibles y ausencia de efectos después de rechazos. No propagues deuda existente por imitación; señala la excepción sin ampliar el cambio a una refactorización global.
+
+Reglas recomendadas (adáptalas a tu proyecto):
+
+1. **Auth y tenant son globales, no por controller.** Se registran como `APP_GUARD` en `AppModule`. El comportamiento por endpoint se controla con decoradores de metadata para las excepciones (p. ej. `@Public()` para endpoints sin auth, un decorador de scope de tenant o un decorador de permisos propios del proyecto). Un guard local solo se admite como complemento explícito y DI-safe — por ejemplo, rate limiting específico — nunca para reemplazar auth o tenant global.
+2. **Swagger en todo endpoint**: `@ApiTags`, `@ApiOperation` y respuestas relevantes. Declara el esquema de seguridad que corresponda: `@ApiBearerAuth()` solo para JWT; documenta API key o webhook cuando aplique; los endpoints públicos no deben anunciar bearer auth.
+3. **Path params cuyo contrato sea UUID usan `ParseUUIDPipe`**; otros identificadores llevan validación acorde a su formato. No fuerces UUID a slugs o ids externos.
+4. **Sin carpetas cajón-de-sastre (`utils/`, `helpers/`, `common/`, `misc/`).** Cada unidad de código vive en una capa concreta con significado: value object, domain service, policy, port o adapter. Una función pura "sin hogar" casi siempre es un concepto de dominio sin modelar — modélalo (ej. la conversión de zona horaria es un value object `TimeZone`, no un `timezone.util`; una regla de formato es comportamiento de un VO, no un `format.helper`). El código transversal genuinamente de infraestructura vive como servicio/adapter de infraestructura con nombre propio, nunca en un balde `utils`.
+
+## Code Review
+
+### Severidad y reporte
+
+Usa una escala de severidad: P0 (emergencia crítica), P1 (alto impacto, corregir antes de integrar), P2 (defecto normal), P3 (menor). Clasifica por impacto demostrado, no por preferencia o categoría arquitectónica. Cada hallazgo incluye `ruta:línea`, escenario reproducible, efecto y corrección acotada. Distingue evidencia, hipótesis y checks no ejecutados; no inventes hallazgos para llenar categorías.
+
+### Top Checks
+
+1. **Domain imports** — ¿domain/ importa de `@nestjs/*`, `@prisma/client` o infrastructure?
+2. **Tenant isolation** — ¿Reads y writes de recursos tenant-scoped incluyen contexto autorizado, incluidas relaciones/bulk/raw SQL? ¿Los recursos globales tienen contrato explícito?
+3. **N+1 queries** — ¿Hay llamadas a DB dentro de loops?
+4. **Auth por decoradores** — ¿Un guard local reemplaza auth/tenant global o es un complemento explícito y DI-safe? ¿Algún endpoint está marcado `@Public()` por accidente o sin el decorador de scope de tenant/permisos donde aplica?
+5. **Symbol DI** — ¿Las interfaces se inyectan vía Symbol tokens?
+6. **Cajón de sastre** — ¿Hay carpetas/archivos `utils/`, `helpers/`, `common/`, `misc/`? Cada helper debe estar modelado en una capa concreta (VO, domain service, policy, adapter), no en un balde genérico.

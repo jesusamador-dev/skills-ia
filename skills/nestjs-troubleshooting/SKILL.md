@@ -1,15 +1,17 @@
 ---
 name: nestjs-troubleshooting
-description: Guía de debugging y troubleshooting para problemas comunes en desarrollo. Prisma queries, DI errors, SOAP/PAC errors, migration conflicts y patrones de logging. Usar cuando algo falla en sesión de desarrollo.
+description: Diagnosticar y corregir fallos de NestJS, Prisma, Jest/Cucumber, DI, guards y build con reproducción y evidencia. Aplicar automáticamente al investigar un error o una verificación fallida.
 ---
 
 # NestJS Troubleshooting
 
 Debugging y troubleshooting para proyectos NestJS. Cubre Prisma, NestJS DI, tests y errores del stack completo.
 
+Aplicación automática conforme a las instrucciones del proyecto (`AGENTS.md`/`CLAUDE.md`, si existen). Lee solo las referencias del área afectada y contrasta las firmas/configuración con el código vigente; los ejemplos no autorizan operaciones externas.
+
 ## When to Use
 
-- Error durante `pnpm start:dev` o `pnpm build`
+- Error durante `start:dev` o build
 - Test fallando (Jest unit, BDD Cucumber)
 - Error de DI: "Nest can't resolve dependencies"
 - Query Prisma lenta, N+1 sospechado, P2xxx error
@@ -27,46 +29,16 @@ Debugging y troubleshooting para proyectos NestJS. Cubre Prisma, NestJS DI, test
 
 ## Quick Reference
 
-### Top 5 Common Issues and Quick Fixes
+### Índice de errores comunes (una línea; detalle en references)
 
-1. **"Nest can't resolve dependencies of X"**
-   — Falta agregar el provider al array `providers` del módulo, o falta importar el módulo que lo exporta.
-
-   ```
-   Check: ¿Está en providers[]? ¿Está en exports[] del módulo fuente? ¿Está en imports[] del módulo consumidor?
-   ```
-
-2. **Prisma P2002 Unique Constraint en save()**
-   — El registro ya existe. Verificar si debe ser idempotente (usar `upsert`) o si hay un bug de duplicación.
-
-   ```
-   Check: ¿Se debió verificar existencia antes de crear? ¿Usar findFirst + create vs upsert?
-   ```
-
-3. **`Cannot read properties of undefined` en handler**
-   — Dependencia circular o provider no inyectado. Si es circular, usar `forwardRef()`.
-
-   ```
-   Check: ¿Hay import mutuo entre módulos? ¿El token Symbol coincide exactamente con el exportado?
-   ```
-
-4. **Test falla con "Cannot find module '@/...'"**
-   — Jest no tiene el `moduleNameMapper` configurado para los path aliases de tsconfig.
-
-   ```
-   Check: tsconfig.json paths: { "@/*": ["*"], "@shared/*": ["shared/*"] }
-   Solución: Agregar moduleNameMapper equivalente en la config de Jest del proyecto.
-   ```
-
-5. **Guard no ejecuta / endpoint retorna 401 sin razón**
-   — El orden de guards importa. `JwtAuthGuard` debe ir primero. Verificar que el módulo del guard esté importado.
-   ```
-   Order: JwtAuthGuard → OrganizationContextGuard → PermissionsGuard → OriginGuard
-   ```
+- **"Nest can't resolve dependencies"** → checklist providers/exports/imports + Symbol token (`references/nestjs-debugging.md`)
+- **Prisma P2xxx** (P2002 unique, P2025 not found, P2003 FK) → `references/prisma-debugging.md`
+- **"Cannot find module '@/...'" en Jest** → `moduleNameMapper` espejo de los paths de tsconfig (`references/testing-debugging.md`)
+- **Guard retorna 401/403 inesperado** → si auth/permisos se registran como GLOBALES vía `APP_GUARD`, el comportamiento por endpoint se controla con decoradores (`@Public()` y los decoradores de auth/permisos del proyecto). Revisa primero esos decoradores y que un guard local no esté reemplazando el flujo global. Un guard local DI-safe puede existir como complemento, por ejemplo para rate limiting.
 
 ### Error Response Shape
 
-`DomainExceptionsFilter` convierte todos los errores a este formato (vía `FastifyReply`):
+Un exception filter global (p. ej. `DomainExceptionsFilter`) puede convertir todos los errores a un formato como este (ejemplo ilustrativo; vía `FastifyReply`):
 
 ```json
 {
@@ -86,12 +58,8 @@ Debugging y troubleshooting para proyectos NestJS. Cubre Prisma, NestJS DI, test
 `HttpException` → usa `exception.getStatus()` y `exception.constructor.name`.
 Cualquier otro → 500, código `INTERNAL_SERVER_ERROR`, sin detalles al cliente.
 
-### Log Levels in Use
+### Secuencia de diagnóstico
 
-```typescript
-this.logger.error(...)   // Unhandled exceptions, infra failures
-this.logger.warn(...)    // DomainError, HttpException caught
-this.logger.log(...)     // DomainError errorCode context
-this.logger.debug(...)   // Prisma INSERT/UPDATE queries, pool stats
-this.logger.verbose(...) // Prisma query params
-```
+Reproduce el fallo con el comando más acotado, conserva el error y formula una hipótesis comprobable. Inspecciona la capa/configuración implicada, aplica la corrección mínima y repite la reproducción con regresión si cambia comportamiento. No desactives guards, assertions, tipos o constraints para obtener un check verde.
+
+Logs estructurados con operación, correlación, duración y código seguro; no tokens, payloads completos ni parámetros SQL. Distingue fallos previos del cambio y reporta checks no ejecutados y su causa.

@@ -1,11 +1,13 @@
 ---
 name: nestjs-testing-patterns
-description: Patrones de testing para proyectos NestJS. Unit tests con Jest, mocks de puertos DI, tests de entidades/VOs, controller tests, repository tests y BDD con Cucumber. Usar cuando se generan tests, mocks, builders o fixtures.
+description: Seleccionar y ejecutar verificación proporcional para cambios de comportamiento, bugs y contratos NestJS; escribir tests, mocks, fixtures y BDD. Aplicar automáticamente durante desarrollo y revisión, aunque el usuario no pida tests explícitamente.
 ---
 
 # NestJS Testing Patterns
 
 Patrones de testing para proyectos NestJS. Jest 30 + Cucumber BDD.
+
+Aplicación automática conforme a las instrucciones del proyecto (`AGENTS.md`/`CLAUDE.md`, si existen). Lee solo las referencias del área afectada y contrasta las firmas/configuración con el código vigente; los ejemplos no autorizan operaciones externas.
 
 ## When to Use
 
@@ -30,41 +32,43 @@ Patrones de testing para proyectos NestJS. Jest 30 + Cucumber BDD.
 
 1. Mock at the port boundary (repository/gateway interfaces)
 2. Use Symbol tokens for DI: `{ provide: TOKEN, useValue: mockImpl }`
-3. Mock ALL interface methods even if unused
-4. `afterEach(() => jest.clearAllMocks())`
+3. Usa mocks tipados con los métodos ejercitados por el test; crea una factory completa solo cuando el contrato o varios tests lo justifiquen
+4. Crea mocks nuevos por test o limpia llamadas; restaura spies/timers y cierra módulos/recursos. `clearAllMocks` no restaura implementaciones ni cierra conexiones
 5. No real HTTP/DB calls in unit tests
 
-### Test File Locations
+### Test File Locations (estructura sugerida)
 
-| Test Type   | Location                       | Suffix         |
-| ----------- | ------------------------------ | -------------- |
-| Unit test   | `test/unit/{mirror-src-path}/` | `.spec.ts`     |
-| E2E test    | `test/`                        | `.e2e-spec.ts` |
-| BDD feature | `test/bdd/features/domain/`    | `.feature`     |
-| BDD steps   | `test/bdd/steps/domain/`       | `.steps.ts`    |
-| Builders    | `test/bdd/support/builders/`   | `.builder.ts`  |
-| Mocks       | `test/bdd/support/mocks/`      | `.mock.ts`     |
+| Test Type   | Location                       | Suffix                 |
+| ----------- | ------------------------------ | ---------------------- |
+| Unit test   | `test/unit/{mirror-src-path}/` | `.spec.ts`             |
+| Integration | `test/integration/{bc}/`       | `.integration.spec.ts` |
+| Contract    | `test/contract/{capacidad}/`   | `.contract.spec.ts`    |
+| BDD feature | `test/bdd/features/{bc}/`      | `.feature`             |
+| BDD steps   | `test/bdd/steps/{bc}/`         | `.steps.ts`            |
+| Mocks       | junto al test que los usa      | `.mock.ts`             |
 
-**IMPORTANTE**: Los unit tests NUNCA van en `src/`. Van en `test/unit/` con la misma estructura de directorios que `src/`. Todos los imports usan `@/` path aliases.
+`{bc}` es el bounded context (p. ej. `orders`, `products`…), no el nivel de test. Opcionalmente,
+`test/bdd/features/domain/` puede agrupar features `@unit` de dominio puro.
 
-### Test Priority
+Comprueba que los `roots`/`testRegex` de Jest cubran la carpeta y el sufijo elegidos: un
+`.e2e-spec.ts` fuera de ellos no lo ejecutaría ningún comando de test. Los `.mock.ts` viven junto al
+test que los consume; no hace falta una carpeta de builders aparte.
 
-1. Domain entities & value objects (MUST)
-2. Command/Query handlers (MUST)
-3. Domain errors (SHOULD)
-4. Repository mapToDomain (SHOULD)
-5. Controllers (NICE)
-6. BDD for complex rules (NICE)
+**IMPORTANTE**: Con esta estructura, los unit tests no van en `src/`: van en `test/unit/` con la misma estructura de directorios que `src/` (si el proyecto prefiere tests junto al código, respeta su convención). Imports de producción usan los aliases de tsconfig (p. ej. `@/`); helpers de tests pueden usar rutas relativas correctas.
+
+### Verificación según riesgo
+
+- Reglas y transiciones nuevas: casos válidos, límites e invariantes; bug: regresión que falle por el defecto y pase con el arreglo.
+- Endpoints/seguridad: petición HTTP con app Fastify, pipes y guards efectivos. Invocar el método del controller no prueba auth, validación ni serialización.
+- Persistencia/concurrencia: integración con DB real para constraints, tenant, rollback y carreras. Un mock de repositorio no prueba SQL ni atomicidad.
+- Eventos/servicios externos: duplicados, fallo parcial, retry agotado y ausencia de efectos no autorizados.
+- Refactor con comportamiento estable: reutiliza cobertura existente; añade caracterización solo ante riesgo no cubierto. No generes tests de getters, texto o estructura por cuota.
+
+Usa el comando de test del proyecto (script de `package.json`, Taskfile…; p. ej. `npx jest <ruta>`) y verifica número y nombres de tests realmente ejecutados: algunos runners pasan con cero tests. Verifica si el lint cubre `test/`; un lint exitoso no acredita la calidad de tests. Ejecuta typecheck y revisa código/pruebas; reporta fallos previos por separado sin desactivar checks.
 
 ### Key Reference Files
 
-| File                                                          | Purpose                |
-| ------------------------------------------------------------- | ---------------------- |
-| `test/unit/app.spec.ts`                                       | App setup test pattern |
-| `test/bdd/features/domain/payment-method-combination.feature` | BDD feature            |
-| `test/bdd/steps/domain/income-validator.steps.ts`             | Step definitions       |
-| `test/bdd/support/world.ts`                                   | Cucumber World context |
-| `test/bdd/support/builders/invoice-data.builder.ts`           | Fluent builder         |
-| `test/bdd/support/mocks/sat-catalog-gateway.mock.ts`          | Mock gateway           |
-| `test/jest-e2e.json`                                          | E2E config             |
-| `cucumber.js`                                                 | Cucumber config        |
+| File                        | Purpose                |
+| --------------------------- | ---------------------- |
+| `test/bdd/support/world.ts` | Cucumber World context (si existe) |
+| `cucumber.js`               | Cucumber config        |

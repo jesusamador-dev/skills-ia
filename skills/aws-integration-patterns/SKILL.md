@@ -1,78 +1,85 @@
 ---
 name: aws-integration-patterns
-description: Patrones de integración con servicios AWS (S3, SQS, Secrets Manager, Cognito) siguiendo ports & adapters. Usar cuando se implementen gateways de servicios AWS, se configuren nuevos buckets o colas, o se necesite entender cómo los adaptadores existentes interactúan con AWS SDK v3.
+description: Implementar, modificar, probar y depurar adapters AWS de storage, secretos, email y mensajería. Aplicar automáticamente al cambiar gateways externos, su configuración o credenciales.
 ---
 
 # AWS Integration Patterns
 
-Patrones de integración con AWS para proyectos NestJS. Todos los servicios AWS se acceden exclusivamente a través de **gateway ports** (interfaces en el dominio) implementados como **adaptadores de infraestructura**.
+Patrones de integración con servicios externos para proyectos NestJS. Todos los servicios (AWS o no) se acceden exclusivamente a través de **gateway ports** (interfaces en el dominio) implementados como **adaptadores de infraestructura**. Las rutas y clases citadas son una estructura sugerida; el patrón es portable a cualquier proyecto.
+
+Aplicación automática conforme a las instrucciones del proyecto (`AGENTS.md`/`CLAUDE.md`). Lee solo las referencias del área afectada y contrasta las firmas/configuración con el código vigente; los ejemplos no autorizan operaciones externas.
 
 ## When to Use
 
-- Crear un nuevo gateway que se conecte a un servicio AWS
-- Entender cómo funciona un adaptador existente (S3, SQS, Secrets Manager, Cognito)
-- Configurar LocalStack para desarrollo local
-- Mockear servicios AWS en tests
+- Crear un nuevo gateway que se conecte a un servicio AWS o de storage
+- Entender cómo funciona un adaptador existente (storage, SQS, Secrets Manager, SES)
+- Configurar el emulador AWS local para desarrollo
+- Mockear gateways en tests
 - Depurar problemas de conectividad o permisos AWS
 
 ## Reference Guide
 
-| Topic                           | Reference                            | Load When                                                              |
-| ------------------------------- | ------------------------------------ | ---------------------------------------------------------------------- |
-| Gateway ports y adaptadores AWS | `references/aws-gateway-patterns.md` | Creando o modificando gateways AWS (S3, SQS, Secrets Manager, Cognito) |
-| Testing y mocks AWS             | `references/aws-testing-mocks.md`    | Escribiendo tests para handlers/services que usan gateways AWS         |
+| Topic                       | Reference                            | Load When                                                      |
+| --------------------------- | ------------------------------------ | -------------------------------------------------------------- |
+| Gateway ports y adaptadores | `references/aws-gateway-patterns.md` | Creando o modificando gateways (storage, SQS, Secrets Manager) |
+| Testing y mocks             | `references/aws-testing-mocks.md`    | Escribiendo tests para handlers/services que usan gateways     |
 
 ## Quick Reference
 
-### AWS Services Used
+### Services Used (estructura sugerida)
 
-| Service         | Port (Domain)             | Adapter (Infrastructure)   | Token                    |
-| --------------- | ------------------------- | -------------------------- | ------------------------ |
-| S3              | `StorageGateway`          | `S3StorageGateway`         | `STORAGE_GATEWAY`        |
-| SQS (publish)   | `EventBusGateway`         | `AwsSqsEventBusGateway`    | `EVENT_BUS_GATEWAY`      |
-| Secrets Manager | `SecretManagerGateway`    | `AwsSecretsManagerGateway` | `SECRET_MANAGER_GATEWAY` |
-| Cognito         | `IdentityProviderGateway` | `CognitoIdentityProvider`  | (class reference)        |
-| S3 (CSD certs)  | `CsdStorageGateway`       | `S3CsdStorageGateway`      | `CSD_STORAGE_GATEWAY`    |
+| Service             | Port (Domain)          | Adapter (Infrastructure)  | Token                    |
+| ------------------- | ---------------------- | ------------------------- | ------------------------ |
+| Storage (S3)        | `StorageGateway`       | `AwsS3StorageGateway`     | `STORAGE_GATEWAY`        |
+| Event bus (publish) | `EventBusGateway`      | `AwsSqsEventBusGateway`   | `EVENT_BUS_GATEWAY`      |
+| Secrets Manager     | `SecretManagerGateway` | `AwsSecretsManagerGateway` | `SECRET_MANAGER_GATEWAY` |
+| SES (email)         | `EmailSenderGateway`   | `AwsSesEmailGateway`      | `EMAIL_SENDER_GATEWAY`   |
 
-### Key Configuration Variables
+Un proveedor alternativo (otro storage, otra cola, otro gestor de secretos) sigue el mismo patrón ports & adapters: solo cambia el adapter y el wiring del módulo de gateways.
 
-| Variable                | Used For                          |
-| ----------------------- | --------------------------------- |
-| `aws.region`            | All AWS clients                   |
-| `aws.sqsQueueUrl`       | SQS publish + consume             |
-| `AWS_S3_REGION`         | S3 client region                  |
-| `aws.cognitoUserPoolId` | Cognito user management           |
-| `aws.cognitoDomain`     | Cognito OAuth token endpoint      |
-| `api.env`               | `'local'` enables LocalStack mode |
-| `buckets.cfdi`          | CFDI XML/PDF bucket name          |
+**Event bus**: el token `EVENT_BUS_GATEWAY` se cablea a un único adapter y el consumidor correspondiente se registra en el módulo de eventos. Para cambiar de provider, actualiza el wiring del módulo de gateways, el módulo de eventos y el registry de consumidores como una decisión de código revisada.
 
-### Key Files
+### Key Configuration Variables (ejemplo)
 
-| File                                                                             | Purpose                  |
-| -------------------------------------------------------------------------------- | ------------------------ |
-| `src/shared/domain/ports/gateways/storage.gateway.ts`                            | S3 port                  |
-| `src/shared/domain/ports/gateways/event-bus.gateway.ts`                          | SQS publish port         |
-| `src/shared/domain/ports/gateways/secret-manager.gateway.ts`                     | Secrets Manager port     |
-| `src/shared/infrastructure/gateways/s3-storage.gateway.ts`                       | S3 adapter               |
-| `src/shared/infrastructure/gateways/aws-sqs-event-bus.gateway.ts`                | SQS adapter              |
-| `src/shared/infrastructure/gateways/aws-secret-manager.gateway.ts`               | Secrets Manager adapter  |
-| `src/shared/infrastructure/gateways/gateway.module.ts`                           | Shared gateway DI wiring |
-| `src/auth/infrastructure/adapters/gateways/cognito-identity-provider.gateway.ts` | Cognito adapter          |
-| `src/organizations/infrastructure/adapters/gateways/s3-csd-storage.gateway.ts`   | CSD cert S3 adapter      |
+| Variable              | Used For                                                       |
+| --------------------- | -------------------------------------------------------------- |
+| `aws.region`          | All AWS clients                                                |
+| `eventBus.queueName`  | Cola principal del bus de eventos                              |
+| `eventBus.dlqName`    | Cola dead-letter                                               |
+| `eventBus.maxRetries` | Reintentos antes de mover a dead-letter                        |
+| `storageProvider.*`   | Endpoint y credenciales del storage, si no es un cliente AWS   |
+| `api.env`             | `'local'` activa el emulador AWS local                         |
 
-### LocalStack (Local Development)
+### Key Files (estructura sugerida)
 
-All gateways detect `api.env === 'local'` and switch to LocalStack:
+| File                                                       | Purpose                                         |
+| ---------------------------------------------------------- | ----------------------------------------------- |
+| `src/shared/domain/ports/gateways/storage.gateway.ts`      | Storage port                                    |
+| `src/shared/domain/ports/gateways/event-bus.gateway.ts`    | Event bus publish port                          |
+| `src/shared/domain/ports/gateways/secret-manager.gateway.ts` | Secrets Manager port                          |
+| `src/shared/infrastructure/gateways/*-storage.gateway.ts`  | Storage adapter                                 |
+| `src/shared/infrastructure/gateways/*-event-bus.gateway.ts` | Event bus adapter                              |
+| `src/shared/infrastructure/gateways/event-publishing.error.ts` | `EventPublishingError`, compartido entre adapters de event bus |
+| `src/shared/infrastructure/gateways/aws-secret-manager.gateway.ts` | Secrets Manager adapter                 |
+| `src/shared/infrastructure/gateways/gateway.module.ts`     | Shared gateway DI wiring                        |
 
-- S3: endpoint `http://localhost:4566`, `forcePathStyle: true`
-- SQS: `useQueueUrlAsEndpoint: true`, fake credentials `test/test`
-- Secrets Manager: endpoint `http://localhost:4566`, fake credentials
+### Local Development (emulador AWS)
+
+Los adapters AWS pueden detectar `api.env === 'local'` y apuntar al emulador AWS local (p. ej. LocalStack):
+
+- SQS: deriva el `endpoint` del protocolo y host de la URL de la cola, con credenciales falsas `test/test`.
+- Secrets Manager: endpoint `http://localhost:4566`, fake credentials.
+
+Un storage no AWS no usa el emulador; se configura vía `storageProvider.*`.
 
 ### Rules
 
-1. AWS SDK clients are instantiated in the **constructor** of the adapter — never as module-level singletons
-2. All gateways throw with descriptive Spanish error messages on failure
+1. Sigue la composición del adapter existente: constructor o provider inyectado para clientes SDK; evita crear clientes por petición y cierra los recursos que poseas
+2. Traduce fallos conocidos al contrato tipado; conserva causalidad segura, sin exponer secretos ni mensajes crudos. `null` solo cuando el port lo define, no para ocultar fallos
 3. Adapters use `ConfigService` to read configuration — never `process.env` directly
 4. Gateway ports live in `domain/ports/gateways/` — adapters in `infrastructure/adapters/gateways/`
-5. Shared AWS gateways (S3, SQS, Secrets Manager) live in `src/shared/infrastructure/gateways/`
+5. Shared gateways (storage, SQS, Secrets Manager) live in `src/shared/infrastructure/gateways/` (o el equivalente del proyecto)
 6. Module-specific gateways live in `src/{module}/infrastructure/adapters/gateways/`
+7. HTTP directo a un vendor sin SDK oficial va por el cliente HTTP compartido del proyecto (p. ej. axios + circuit breaker en `src/shared/infrastructure/remote-client/`), no por `fetch` suelto. El adapter declara su `timeout` en el constructor y traduce la excepción del cliente —error de infraestructura, no de dominio— al error tipado de su BC. Con SDK oficial del vendor, usa el SDK
+
+Para cambios externos, define timeout, retries clasificados/idempotencia y límites de payload/concurrencia. Storage privado y secretos requieren scope autorizado; generar una URL pública no prueba que sea apropiada para datos sensibles. La implementación de SDK se verifica en tests del adapter mockeando el SDK; los consumidores mockean el port.
