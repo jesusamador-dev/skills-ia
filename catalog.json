@@ -44,6 +44,16 @@
       "name": "docker-ci-infrastructure",
       "description": "Docker Compose, CI/CD pipeline, health checks, env config, deployment",
       "references": 2
+    },
+    {
+      "name": "react-atomic-design",
+      "description": "Atomic design en React/Next.js: qué es ui, atom, molecule, organism, template o componente de ruta; composición de pantalla y tokens",
+      "references": 3
+    },
+    {
+      "name": "nextjs-performance",
+      "description": "Rendimiento de front en Next.js App Router: waterfalls en RSC, prefetch, bundle por ruta, drawers diferidos, re-renders y polling",
+      "references": 3
     }
   ],
   "agents": [
